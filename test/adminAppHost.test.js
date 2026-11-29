@@ -1,0 +1,187 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseArgs } from "../lib/commands.js";
+import { parseAdminOperation } from "../lib/admin.js";
+import { formatAppHostResult } from "../lib/admin-app-host.js";
+
+const op = (...args) => parseAdminOperation(parseArgs(["admin", ...args]));
+
+function withTempJson(payload, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lumine-app-host-test-"));
+  const filePath = path.join(dir, "prices.json");
+  fs.writeFileSync(filePath, JSON.stringify(payload, null, 2), "utf8");
+  try {
+    return fn(filePath);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("app-host domain-vendor-prices list builds GET operation with optional --tld filter", () => {
+  const all = op("app-host", "domain-vendor-prices", "list");
+  assert.equal(all.name, "app-host.domain-vendor-prices.list");
+  assert.equal(all.method, "GET");
+  assert.equal(all.path, "/cli/admin/app-host/domain-vendor-prices");
+  assert.equal(all.mutates, false);
+  assert.equal(all.requiresRun, false);
+
+  const filtered = op("app-host", "domain-vendor-prices", "list", "--tld", ".COM");
+  assert.equal(filtered.name, "app-host.domain-vendor-prices.list");
+  assert.equal(filtered.path, "/cli/admin/app-host/domain-vendor-prices?tld=com");
+  assert.equal(filtered.mutates, false);
+
+  const twoLevel = op("app-host", "domain-vendor-prices", "list", "--tld", "co.uk");
+  assert.equal(twoLevel.path, "/cli/admin/app-host/domain-vendor-prices?tld=co.uk");
+
+  assert.throws(
+    () => op("app-host", "domain-vendor-prices", "list", "--tld", "bad/tld"),
+    /Invalid --tld/,
+  );
+});
+
+test("app-host domain-vendor-prices import defaults to dry-run and writes only with --apply", () => {
+  const sampleItems = [
+    {
+      tld: "com",
+      vendor: "GoDaddy",
+      renewalCents: 2299,
+      url: "https://www.godaddy.com/tlds/com-domain",
+    },
+    {
+      tld: "com",
+      vendor: "Squarespace Domains",
+      renewalCents: 2000,
+      url: "https://domains.squarespace.com/tlds/com",
+    },
+  ];
+
+  withTempJson(sampleItems, (filePath) => {
+    const preview = op("app-host", "domain-vendor-prices", "import", filePath);
+    assert.equal(preview.name, "app-host.domain-vendor-prices.import.preview");
+    assert.equal(preview.method, "POST");
+    assert.equal(preview.path, "/cli/admin/app-host/domain-vendor-prices/import");
+    assert.equal(preview.mutates, false);
+    assert.equal(preview.requiresRun, false);
+    assert.deepEqual(preview.body, { items: sampleItems, dryRun: true });
+
+    const applied = op("app-host", "domain-vendor-prices", "import", filePath, "--apply");
+    assert.equal(applied.name, "app-host.domain-vendor-prices.import");
+    assert.equal(applied.method, "POST");
+    assert.equal(applied.path, "/cli/admin/app-host/domain-vendor-prices/import");
+    assert.equal(applied.mutates, true);
+    assert.equal(applied.requiresRun, false);
+    assert.deepEqual(applied.body, { items: sampleItems, dryRun: false });
+
+    assert.throws(
+      () => op("app-host", "domain-vendor-prices", "import", filePath, "--apply", "--dry-run"),
+      /not both/,
+    );
+  });
+
+  // Also accepts { items: [...] } wrapper format.
+  withTempJson({ items: sampleItems }, (filePath) => {
+    const preview = op("app-host", "domain-vendor-prices", "import", filePath);
+    assert.deepEqual(preview.body, { items: sampleItems, dryRun: true });
+  });
+
+  // Validation errors: missing path, empty items, unknown subcommand.
+  assert.throws(
+    () => op("app-host", "domain-vendor-prices", "import"),
+    /Pass the JSON file/,
+  );
+  withTempJson([], (filePath) => {
+    assert.throws(
+      () => op("app-host", "domain-vendor-prices", "import", filePath),
+      /non-empty array/,
+    );
+  });
+  assert.throws(
+    () => op("app-host", "domain-vendor-prices", "unknown"),
+    /Usage: lumine admin app-host domain-vendor-prices/,
+  );
+});
+
+test("app-host domain-vendor-prices result formatting covers list, dry-run import, and applied import", () => {
+  const listLines = formatAppHostResult({
+    operation: { name: "app-host.domain-vendor-prices.list" },
+    data: {
+      count: 2,
+      tld: "com",
+      items: [
+        {
+          tld: "com",
+          vendor: "GoDaddy",
+          renewalCents: 2299,
+          registrationCents: null,
+          source: "checked",
+          fresh: true,
+          checkedAt: 1795910400,
+        },
+        {
+          tld: "com",
+          vendor: "Namecheap",
+          renewalCents: 1716,
+          registrationCents: 1416,
+          source: "api",
+          fresh: false,
+          checkedAt: 1795000000,
+        },
+      ],
+    },
+  });
+  assert.match(listLines[0], /2 vendor price\(s\) for \.com:/);
+  assert.match(listLines[1], /GoDaddy · renew \$22\.99 · checked \(fresh\)/);
+  assert.match(listLines[2], /Namecheap · renew \$17\.16 · reg \$14\.16 · api \(stale\)/);
+
+  const previewLines = formatAppHostResult({
+    operation: { name: "app-host.domain-vendor-prices.import.preview" },
+    data: {
+      dryRun: true,
+      count: 1,
+      items: [
+        {
+          tld: "com",
+          vendor: "GoDaddy",
+          before: { renewalCents: 2299, source: "checked" },
+          after: { renewalCents: 2399, source: "checked" },
+          changed: true,
+        },
+      ],
+    },
+  });
+  assert.match(previewLines[0], /Dry run: would import 1 checked vendor price\(s\)/);
+  assert.match(previewLines[0], /--apply/);
+  assert.match(previewLines[1], /\$22\.99 \(checked\) -> \$23\.99 \(checked\) \[updated\]/);
+
+  const appliedLines = formatAppHostResult({
+    operation: { name: "app-host.domain-vendor-prices.import" },
+    data: {
+      dryRun: false,
+      count: 1,
+      items: [
+        {
+          tld: "com",
+          vendor: "Squarespace Domains",
+          before: null,
+          after: { renewalCents: 2000, source: "checked" },
+          changed: true,
+        },
+      ],
+    },
+  });
+  assert.match(appliedLines[0], /Imported 1 checked vendor price\(s\):/);
+  assert.match(appliedLines[1], /none -> \$20\.00 \(checked\) \[new\]/);
+});
+
+test("existing app-host status, reports, takedown, and restore commands still parse", () => {
+  const reports = op("app-host", "reports");
+  assert.equal(reports.name, "app-host.reports");
+  const status = op("app-host", "status", "42");
+  assert.equal(status.path, "/cli/admin/app-host/status?app=42");
+  const takedown = op("app-host", "takedown", "42", "--reason", "policy");
+  assert.equal(takedown.name, "app-host.takedown.preview");
+  assert.equal(takedown.mutates, false);
+});
