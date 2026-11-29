@@ -40,6 +40,18 @@ test("app-host domain-vendor-prices list builds GET operation with optional --tl
     () => op("app-host", "domain-vendor-prices", "list", "--tld", "bad/tld"),
     /Invalid --tld/,
   );
+  assert.throws(
+    () => op("app-host", "domain-vendor-prices", "list", "--tld", "."),
+    /Invalid --tld/,
+  );
+  assert.throws(
+    () => op("app-host", "domain-vendor-prices", "list", "--tld", "..."),
+    /Invalid --tld/,
+  );
+  assert.throws(
+    () => op("app-host", "domain-vendor-prices", "list", "com"),
+    /Unexpected argument "com"/,
+  );
 });
 
 test("app-host domain-vendor-prices import defaults to dry-run and writes only with --apply", () => {
@@ -65,7 +77,13 @@ test("app-host domain-vendor-prices import defaults to dry-run and writes only w
     assert.equal(preview.path, "/cli/admin/app-host/domain-vendor-prices/import");
     assert.equal(preview.mutates, false);
     assert.equal(preview.requiresRun, false);
+    assert.equal(preview.timeoutMs, 120000);
     assert.deepEqual(preview.body, { items: sampleItems, dryRun: true });
+
+    const viaFlag = op("app-host", "domain-vendor-prices", "import", "--file", filePath);
+    assert.equal(viaFlag.name, "app-host.domain-vendor-prices.import.preview");
+    assert.equal(viaFlag.timeoutMs, 120000);
+    assert.deepEqual(viaFlag.body, { items: sampleItems, dryRun: true });
 
     const applied = op("app-host", "domain-vendor-prices", "import", filePath, "--apply");
     assert.equal(applied.name, "app-host.domain-vendor-prices.import");
@@ -73,10 +91,19 @@ test("app-host domain-vendor-prices import defaults to dry-run and writes only w
     assert.equal(applied.path, "/cli/admin/app-host/domain-vendor-prices/import");
     assert.equal(applied.mutates, true);
     assert.equal(applied.requiresRun, false);
+    assert.equal(applied.timeoutMs, 120000);
     assert.deepEqual(applied.body, { items: sampleItems, dryRun: false });
 
     assert.throws(
       () => op("app-host", "domain-vendor-prices", "import", filePath, "--apply", "--dry-run"),
+      /not both/,
+    );
+    assert.throws(
+      () => op("app-host", "domain-vendor-prices", "import", filePath, "other.json", "--apply"),
+      /Unexpected argument "other\.json"/,
+    );
+    assert.throws(
+      () => op("app-host", "domain-vendor-prices", "import", filePath, "--file", "other.json", "--apply"),
       /not both/,
     );
   });
@@ -85,6 +112,20 @@ test("app-host domain-vendor-prices import defaults to dry-run and writes only w
   withTempJson({ items: sampleItems }, (filePath) => {
     const preview = op("app-host", "domain-vendor-prices", "import", filePath);
     assert.deepEqual(preview.body, { items: sampleItems, dryRun: true });
+  });
+
+  // Rejects > 500 items client-side before sending or writing a pending intent.
+  const tooManyItems = Array.from({ length: 501 }, (_, i) => ({
+    tld: `t${i}aa`,
+    vendor: "GoDaddy",
+    renewalCents: 2299,
+    url: `https://www.godaddy.com/tlds/t${i}aa-domain`,
+  }));
+  withTempJson(tooManyItems, (filePath) => {
+    assert.throws(
+      () => op("app-host", "domain-vendor-prices", "import", filePath, "--apply"),
+      /at most 500 items/,
+    );
   });
 
   // Validation errors: missing path, empty items, unknown subcommand.
