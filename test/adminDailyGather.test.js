@@ -397,3 +397,82 @@ test("domain-orders runs in priority phase, reuses cached receipt on resume, ret
     assert.match(md, /Do not treat as 0 open domain purchases/);
   }
 });
+
+test("gather rejects pre-upgrade domain-orders responses and tolerates null count or non-numeric since", async (t) => {
+  const preUpgradePayloads = [
+    { count: 0, orders: [] },
+    { open: false, count: 0, orders: [] },
+    { open: true, count: 1, orders: [{ id: 1, domain: "legacy.com", status: "registered" }] },
+    {
+      open: true,
+      count: 1,
+      orders: [{ id: 1, domain: "legacy.com", stage: "setting_up", stuck: false, verification: null }],
+    },
+  ];
+  for (const payload of preUpgradePayloads) {
+    const failDir = fixture(t);
+    const stub = runner(() => page());
+    const base = stub.run;
+    stub.run = (args, opts) => {
+      if (args[0] === "app-host" && args[1] === "domain-orders") {
+        stub.calls.push(args);
+        const json = { ok: true, status: "ok", data: payload };
+        fs.writeFileSync(opts.outputFile, JSON.stringify(json));
+        return { ok: true, attempts: 1, durationMs: 1, json };
+      }
+      return base(args, opts);
+    };
+    const res = await dailyRunGather({ adminOutputDir: failDir }, stub);
+    assert.equal(res.status, "partial_failure");
+    assert.ok(res.data.failed.includes("domain-orders"));
+    assert.equal(res.data.domainOrders.complete, false);
+    assert.equal(res.data.domainOrders.count, null);
+    assert.equal(res.data.domainOrders.stuckCount, null);
+    const md = fs.readFileSync(path.join(failDir, "domain-orders-summary.md"), "utf8");
+    assert.match(md, /Unavailable \(invalid domain-orders response\)\. Do not treat as 0 open domain purchases\./);
+  }
+
+  // Valid projected payload with count: null and non-numeric / out-of-range since does not coerce to 0 or crash gather.
+  const okDir = fixture(t);
+  const orders = [
+    {
+      id: 51,
+      domain: "iso-since.com",
+      stage: "one_step_left",
+      waitingOn: "parent",
+      since: "2026-12-01T00:00:00Z",
+      verification: { state: "pending", verifyBy: 1797200000, daysLeft: 9, remindersSent: 1 },
+      stuck: false,
+    },
+    {
+      id: 52,
+      domain: "huge-since.com",
+      stage: "setting_up",
+      waitingOn: "system",
+      since: 1e20,
+      verification: { state: "unknown", verifyBy: null, daysLeft: null, remindersSent: 0 },
+      stuck: true,
+    },
+  ];
+  const stub = runner(() => page());
+  const base = stub.run;
+  stub.run = (args, opts) => {
+    if (args[0] === "app-host" && args[1] === "domain-orders") {
+      stub.calls.push(args);
+      const json = { ok: true, status: "ok", data: { open: true, count: null, orders } };
+      fs.writeFileSync(opts.outputFile, JSON.stringify(json));
+      return { ok: true, attempts: 1, durationMs: 1, json };
+    }
+    return base(args, opts);
+  };
+  const res = await dailyRunGather({ adminOutputDir: okDir }, stub);
+  assert.equal(res.status, "success");
+  assert.equal(res.data.domainOrders.complete, true);
+  assert.equal(res.data.domainOrders.count, 2);
+  assert.equal(res.data.domainOrders.stuckCount, 1);
+  const md = fs.readFileSync(path.join(okDir, "domain-orders-summary.md"), "utf8");
+  assert.match(md, /^## Domain purchases still open\n\nCount: 2\n/);
+  assert.match(md, /- iso-since\.com · one_step_left · waiting on parent · since \? · verify pending \(9d left\)\n/);
+  assert.match(md, /- huge-since\.com · setting_up · waiting on system · since \? · verify unknown · STUCK\n/);
+  assert.ok(fs.existsSync(path.join(okDir, "review-state.json")));
+});

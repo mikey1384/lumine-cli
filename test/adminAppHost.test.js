@@ -318,3 +318,53 @@ test("app-host domain-orders result formatting and daily report section include 
   assert.match(unavailable, /## Domain purchases still open/);
   assert.match(unavailable, /Unavailable \(collection failed: 500\)\. Do not treat as 0 open domain purchases\./);
 });
+
+test("domain-orders formatters fall back to orders.length for null/empty/invalid count and guard invalid since timestamps", () => {
+  const orders = [
+    {
+      id: 21,
+      domain: "bad-iso.com",
+      stage: "one_step_left",
+      waitingOn: "parent",
+      since: "2026-12-01T00:00:00Z",
+      verification: { state: "pending", verifyBy: 1797200000, daysLeft: 10, remindersSent: 1 },
+      stuck: false,
+    },
+    {
+      id: 22,
+      domain: "huge-ts.com",
+      stage: "setting_up",
+      waitingOn: "system",
+      since: 1e20,
+      verification: { state: "unknown", verifyBy: null, daysLeft: null, remindersSent: 0 },
+      stuck: true,
+    },
+  ];
+
+  for (const badCount of [null, "", false, undefined, -1, Number.NaN, 1.5]) {
+    const report = formatDomainOrdersReportSection({ count: badCount, orders });
+    assert.match(report, /^## Domain purchases still open\n\nCount: 2\n/);
+    assert.match(report, /- bad-iso\.com · one_step_left · waiting on parent · since \? · verify pending \(10d left\)\n/);
+    assert.match(report, /- huge-ts\.com · setting_up · waiting on system · since \? · verify unknown · STUCK\n/);
+
+    const lines = formatAppHostResult({
+      operation: { name: "app-host.domain-orders" },
+      data: { open: true, count: badCount, orders },
+    });
+    assert.equal(lines[0], "2 open domain purchase(s):");
+    assert.match(lines[1], /since \?/);
+    assert.match(lines[2], /since \?/);
+  }
+
+  for (const badSince of ["not-a-timestamp", "2026-12-01T00:00:00Z", 1e20, Number.NaN, true, false, "", null, 0]) {
+    const line = formatDomainOrderLine({
+      domain: "safe.com",
+      stage: "setting_up",
+      waitingOn: "system",
+      since: badSince,
+      verification: { state: "unknown", verifyBy: null, daysLeft: null, remindersSent: 0 },
+      stuck: false,
+    });
+    assert.match(line, /· since \? ·/);
+  }
+});
