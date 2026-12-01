@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "../lib/commands.js";
 import { parseAdminOperation } from "../lib/admin.js";
-import { formatAppHostResult } from "../lib/admin-app-host.js";
+import {
+  formatAppHostResult,
+  formatDomainOrderLine,
+  formatDomainOrdersReportSection,
+} from "../lib/admin-app-host.js";
 
 const op = (...args) => parseAdminOperation(parseArgs(["admin", ...args]));
 
@@ -225,4 +229,92 @@ test("existing app-host status, reports, takedown, and restore commands still pa
   const takedown = op("app-host", "takedown", "42", "--reason", "policy");
   assert.equal(takedown.name, "app-host.takedown.preview");
   assert.equal(takedown.mutates, false);
+});
+
+test("app-host domain-orders parses default open, --all, --json, and rejects extra positional args", () => {
+  const openOnly = op("app-host", "domain-orders");
+  assert.equal(openOnly.name, "app-host.domain-orders");
+  assert.equal(openOnly.method, "GET");
+  assert.equal(openOnly.path, "/cli/admin/app-host/domain-orders?open=1");
+  assert.equal(openOnly.mutates, false);
+  assert.equal(openOnly.requiresRun, false);
+  assert.equal(openOnly.handlesAll, true);
+
+  const allArgs = parseArgs(["admin", "app-host", "domain-orders", "--all", "--json"]);
+  assert.equal(allArgs.adminAll, true);
+  assert.equal(allArgs.json, true);
+  const allOp = parseAdminOperation(allArgs);
+  assert.equal(allOp.name, "app-host.domain-orders");
+  assert.equal(allOp.path, "/cli/admin/app-host/domain-orders?open=0");
+  assert.equal(allOp.handlesAll, true);
+
+  assert.throws(
+    () => op("app-host", "domain-orders", "extra"),
+    /Unexpected argument "extra"/,
+  );
+});
+
+test("app-host domain-orders result formatting and daily report section include all required fields", () => {
+  const emptyOpen = formatAppHostResult({
+    operation: { name: "app-host.domain-orders" },
+    data: { open: true, count: 0, orders: [] },
+  });
+  assert.deepEqual(emptyOpen, ["No open domain purchases."]);
+
+  const emptyAll = formatAppHostResult({
+    operation: { name: "app-host.domain-orders" },
+    data: { open: false, count: 0, orders: [] },
+  });
+  assert.deepEqual(emptyAll, ["No domain purchases recorded."]);
+
+  const sampleOrders = [
+    {
+      id: 11,
+      domain: "kidapp.com",
+      stage: "one_step_left",
+      waitingOn: "parent",
+      since: 1796000000,
+      verification: { state: "pending", verifyBy: 1797200000, daysLeft: 12, remindersSent: 1 },
+      stuck: false,
+    },
+    {
+      id: 12,
+      domain: "pausedapp.com",
+      stage: "paused_verification",
+      waitingOn: "parent",
+      since: 1795900000,
+      verification: { state: "paused", verifyBy: 1795800000, daysLeft: 0, remindersSent: 4 },
+      stuck: false,
+    },
+    {
+      id: 13,
+      domain: "stuckapp.com",
+      stage: "setting_up",
+      waitingOn: "system",
+      since: 1795980000,
+      verification: { state: "unknown", verifyBy: null, daysLeft: null, remindersSent: 0 },
+      stuck: true,
+    },
+  ];
+
+  const lines = formatAppHostResult({
+    operation: { name: "app-host.domain-orders" },
+    data: { open: true, count: 3, orders: sampleOrders },
+  });
+  assert.equal(lines[0], "3 open domain purchase(s):");
+  assert.match(lines[1], /#11 kidapp\.com · one_step_left · waiting on parent · since \d{4}-\d{2}-\d{2} \d{2}:\d{2} · verify pending \(12d left\)$/);
+  assert.match(lines[2], /#12 pausedapp\.com · paused_verification · waiting on parent · since \d{4}-\d{2}-\d{2} \d{2}:\d{2} · verify paused \(0d left\)$/);
+  assert.match(lines[3], /#13 stuckapp\.com · setting_up · waiting on system · since \d{4}-\d{2}-\d{2} \d{2}:\d{2} · verify unknown · STUCK$/);
+
+  const singleLine = formatDomainOrderLine(sampleOrders[0]);
+  assert.match(singleLine, /^kidapp\.com · one_step_left · waiting on parent · since .* · verify pending \(12d left\)$/);
+
+  const report = formatDomainOrdersReportSection({ count: 3, orders: sampleOrders });
+  assert.match(report, /^## Domain purchases still open\n\nCount: 3\n/);
+  assert.match(report, /- kidapp\.com · one_step_left · waiting on parent · since .* · verify pending \(12d left\)\n/);
+  assert.match(report, /- stuckapp\.com · setting_up · waiting on system · since .* · verify unknown · STUCK\n/);
+
+  const unavailable = formatDomainOrdersReportSection(null, { unavailableReason: "collection failed: 500" });
+  assert.match(unavailable, /## Domain purchases still open/);
+  assert.match(unavailable, /Unavailable \(collection failed: 500\)\. Do not treat as 0 open domain purchases\./);
 });

@@ -29,6 +29,7 @@ function runner(reviewPage) {
         : args[0] === "reward-diagnostics" ? { coverage: "best_effort", since: Number(args[args.indexOf("--until") + 1]) - 86400, until: Number(args[args.indexOf("--until") + 1]), events: [], nextCursor: null }
         : args[0] === "owner-trace" ? { since: Number(args[args.indexOf("--since") + 1]), until: Number(args[args.indexOf("--until") + 1]), events: [], nextCursor: null, truncated: false }
         : args[0] === "jev-routing" ? { collectionWindow: { since: Number(args[args.indexOf("--since") + 1]), until: Number(args[args.indexOf("--until") + 1]), includeSynthetic: false }, items: [], nextCursor: null, after: null, hasMore: false, coverage: { scope: "page", status: "exhausted" } }
+        : args[0] === "app-host" && args[1] === "domain-orders" ? { open: true, count: 0, orders: [] }
         : { events: [], truncated: false };
       if (data instanceof Error) {
         // Failed children may leave an earlier successful receipt in place.
@@ -277,4 +278,122 @@ test("a resumable page boundary follows the saved cursor, while semantic failure
   assert.equal(finished.status, "success");
   assert.deepEqual(finished.data.buildReviews, { complete: true, pages: 2, items: 2 });
   assert.equal(third.calls.length, 1);
+});
+
+test("gather writes domain-orders.json and the 'Domain purchases still open' report section", async (t) => {
+  const dir = fixture(t);
+  const openOrders = [
+    {
+      id: 41,
+      domain: "kidspace.com",
+      stage: "one_step_left",
+      waitingOn: "parent",
+      since: 1796000000,
+      verification: { state: "pending", verifyBy: 1797200000, daysLeft: 10, remindersSent: 1 },
+      stuck: false,
+    },
+    {
+      id: 42,
+      domain: "stucksite.com",
+      stage: "setting_up",
+      waitingOn: "system",
+      since: 1795950000,
+      verification: { state: "unknown", verifyBy: null, daysLeft: null, remindersSent: 0 },
+      stuck: true,
+    },
+  ];
+  const stub = runner(() => page());
+  const base = stub.run;
+  stub.run = (args, opts) => {
+    if (args[0] === "app-host" && args[1] === "domain-orders") {
+      stub.calls.push(args);
+      const json = { ok: true, status: "ok", data: { open: true, count: openOrders.length, orders: openOrders } };
+      fs.writeFileSync(opts.outputFile, JSON.stringify(json));
+      return { ok: true, attempts: 1, durationMs: 1, json };
+    }
+    return base(args, opts);
+  };
+
+  const result = await dailyRunGather({ adminOutputDir: dir }, stub);
+  assert.equal(result.ok, true);
+  assert.ok(stub.calls.some((args) => args[0] === "app-host" && args[1] === "domain-orders"));
+  assert.equal(result.data.domainOrders.complete, true);
+  assert.equal(result.data.domainOrders.count, 2);
+  assert.equal(result.data.domainOrders.stuckCount, 1);
+  assert.equal(result.data.domainOrders.reportFile, path.join(dir, "domain-orders-summary.md"));
+
+  const savedJson = read(dir, "domain-orders.json");
+  assert.equal(savedJson.data.count, 2);
+  assert.equal(savedJson.data.orders.length, 2);
+
+  const reportMd = fs.readFileSync(path.join(dir, "domain-orders-summary.md"), "utf8");
+  assert.match(reportMd, /^## Domain purchases still open\n\nCount: 2\n/);
+  assert.match(reportMd, /- kidspace\.com · one_step_left · waiting on parent · since .* · verify pending \(10d left\)\n/);
+  assert.match(reportMd, /- stucksite\.com · setting_up · waiting on system · since .* · verify unknown · STUCK\n/);
+  assert.equal(result.data.domainOrders.section, reportMd);
+
+  const source = read(dir, "review-state.json").sources.find((s) => s.file === "domain-orders.json");
+  assert.ok(source);
+  assert.equal(source.fetched, true);
+  assert.ok(source.sha256);
+});
+
+test("domain-orders runs in priority phase, reuses cached receipt on resume, retries transient reads, and flags failures honestly", async (t) => {
+  // Transient read retry for app-host domain-orders
+  let calls = 0;
+  const retried = runAdmin(["app-host", "domain-orders"], {
+    retryRead: true,
+    spawnImpl: () => {
+      calls++;
+      return {
+        status: 0,
+        stdout: calls === 1 ? "" : JSON.stringify({ ok: true, status: "ok", data: { open: true, count: 0, orders: [] } }),
+      };
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(retried.ok, true);
+
+  // Priority phase collects domain-orders; evidence resume reuses it without re-calling.
+  const dir = fixture(t);
+  const first = runner(() => page());
+  const prio = await dailyRunGather({ adminOutputDir: dir, adminPhase: "priority" }, first);
+  assert.equal(prio.status, "deferred");
+  assert.ok(first.calls.some((args) => args[0] === "app-host" && args[1] === "domain-orders"));
+  assert.equal(prio.data.domainOrders.complete, true);
+
+  const second = runner(() => page());
+  const resumed = await dailyRunGather({ adminOutputDir: dir, adminPhase: "evidence", adminResume: true }, second);
+  assert.equal(resumed.status, "success");
+  assert.ok(!second.calls.some((args) => args[0] === "app-host" && args[1] === "domain-orders"));
+  assert.equal(resumed.data.domainOrders.complete, true);
+  assert.equal(resumed.data.steps.find((s) => s.name === "domain-orders").reused, true);
+
+  // Failure and malformed payload never fabricate 0 open orders.
+  for (const mode of ["error", "malformed"]) {
+    const failDir = fixture(t);
+    const stub = runner(() => page());
+    const base = stub.run;
+    stub.run = (args, opts) => {
+      if (args[0] === "app-host" && args[1] === "domain-orders") {
+        stub.calls.push(args);
+        if (mode === "error") {
+          return { ok: false, attempts: 1, durationMs: 1, json: { error: { code: "API_DOWN", message: "service unavailable" } } };
+        }
+        const json = { ok: true, status: "ok", data: { unexpected: true } };
+        fs.writeFileSync(opts.outputFile, JSON.stringify(json));
+        return { ok: true, attempts: 1, durationMs: 1, json };
+      }
+      return base(args, opts);
+    };
+    const res = await dailyRunGather({ adminOutputDir: failDir }, stub);
+    assert.equal(res.status, "partial_failure");
+    assert.ok(res.data.failed.includes("domain-orders"));
+    assert.equal(res.data.domainOrders.complete, false);
+    assert.equal(res.data.domainOrders.count, null);
+    const md = fs.readFileSync(path.join(failDir, "domain-orders-summary.md"), "utf8");
+    assert.match(md, /## Domain purchases still open/);
+    assert.match(md, /Unavailable/);
+    assert.match(md, /Do not treat as 0 open domain purchases/);
+  }
 });
