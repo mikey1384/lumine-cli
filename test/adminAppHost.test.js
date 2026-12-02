@@ -7,6 +7,7 @@ import { parseArgs } from "../lib/commands.js";
 import { parseAdminOperation } from "../lib/admin.js";
 import {
   formatAppHostResult,
+  formatAppHostTrafficReportSection,
   formatDomainOrderLine,
   formatDomainOrdersReportSection,
 } from "../lib/admin-app-host.js";
@@ -367,4 +368,104 @@ test("domain-orders formatters fall back to orders.length for null/empty/invalid
     });
     assert.match(line, /· since \? ·/);
   }
+});
+
+test("app-host traffic and errors build validated GET operations and format fleet, app drilldown, errors, and daily report", () => {
+  const fleetOp = op("app-host", "traffic");
+  assert.equal(fleetOp.name, "app-host.traffic");
+  assert.equal(fleetOp.method, "GET");
+  assert.equal(fleetOp.path, "/cli/admin/app-host/traffic?days=7");
+
+  const filteredOp = op("app-host", "traffic", "--days", "14", "--app", "redsquareadventure.com", "--surface", "custom_domain");
+  assert.equal(
+    filteredOp.path,
+    "/cli/admin/app-host/traffic?days=14&surface=custom_domain&app=redsquareadventure.com"
+  );
+
+  const posOp = op("app-host", "traffic", "themathlab.app", "--days", "30");
+  assert.equal(posOp.path, "/cli/admin/app-host/traffic?days=30&app=themathlab.app");
+
+  assert.throws(() => op("app-host", "traffic", "--days", "999"), /--days must be an integer/);
+  assert.throws(() => op("app-host", "traffic", "--surface", "bogus"), /--surface must be one of/);
+
+  const errOp = op("app-host", "errors", "--days", "7", "--app", "2460", "--limit", "25");
+  assert.equal(errOp.name, "app-host.errors");
+  assert.equal(errOp.path, "/cli/admin/app-host/errors?days=7&limit=25&app=2460");
+
+  const sampleFleet = {
+    mode: "fleet",
+    days: 7,
+    startDay: "2026-11-27",
+    endDay: "2026-12-03",
+    surface: "all",
+    totals: {
+      visits: 40,
+      uniqueVisitors: 30,
+      twinkleWebViews: 120,
+      audience: { ownerVisits: 5, botHits: 12 },
+      engagement: { engagedVisits: 24, engagementRate: 0.6, avgActiveSeconds: 95 },
+      funnel: { twinkleSignups: 3, signinTwinkleCompleted: 6, appAccountSignups: 2, twinkleLinks: 1 },
+      health: { bootRate: 0.95, jsErrorRate: 0.025 }
+    },
+    recent24h: { visits: 10, uniqueVisitors: 8, engagedVisits: 6, twinkleSignups: 1 },
+    sites: [
+      {
+        buildId: 2,
+        host: "redsquareadventure.com",
+        surface: "custom_domain",
+        title: "Red Square Adventure",
+        visits: 40,
+        uniqueVisitors: 30,
+        recent24h: { visits: 10 },
+        engagement: { engagementRate: 0.6, avgActiveSeconds: 95 },
+        funnel: { badgeOpens: 8, clickOpenOnTwinkle: 4, signinTwinkleCompleted: 6, twinkleSignups: 3 },
+        health: { bootRate: 0.95, jsErrorRate: 0.025 },
+        twinkleWeb: { dailyViews: 120 }
+      }
+    ],
+    topReferrers: [{ bucket: "kakaotalk", visits: 18, engagementRate: 0.72 }],
+    topCountries: [{ bucket: "KR", visits: 32 }],
+    alerts: []
+  };
+
+  const fleetLines = formatAppHostResult({ operation: fleetOp, data: sampleFleet });
+  assert.match(fleetLines.join("\n"), /redsquareadventure\.com/);
+  assert.match(fleetLines.join("\n"), /\/app\/2: 120 views/);
+
+  const md = formatAppHostTrafficReportSection(sampleFleet);
+  assert.match(md, /^## Custom domains & hosted apps/);
+  assert.match(md, /redsquareadventure\.com \(#2 Red Square Adventure\)/);
+  assert.match(md, /kakaotalk \(18, 72% eng\)/);
+
+  const unavailableMd = formatAppHostTrafficReportSection(null, { unavailableReason: "503" });
+  assert.match(unavailableMd, /Unavailable \(503\)\. Do not treat as 0 hosted-site visits\./);
+
+  const errLines = formatAppHostResult({
+    operation: errOp,
+    data: {
+      days: 7,
+      startDay: "2026-11-27",
+      endDay: "2026-12-03",
+      buildId: 2460,
+      count: 1,
+      errors: [
+        {
+          buildId: 2460,
+          versionId: 3,
+          host: "themathlab.app",
+          kind: "error",
+          affectedVisits: 4,
+          hostVisits: 20,
+          affectedVisitRate: 0.2,
+          occurrences: 9,
+          messageSample: "ReferenceError: x",
+          sourceSample: "app.js:10",
+          lastSeenAt: 1796299000
+        }
+      ],
+      bootAlerts: []
+    }
+  });
+  assert.match(errLines.join("\n"), /themathlab\.app/);
+  assert.match(errLines.join("\n"), /ReferenceError: x/);
 });

@@ -30,6 +30,7 @@ function runner(reviewPage) {
         : args[0] === "owner-trace" ? { since: Number(args[args.indexOf("--since") + 1]), until: Number(args[args.indexOf("--until") + 1]), events: [], nextCursor: null, truncated: false }
         : args[0] === "jev-routing" ? { collectionWindow: { since: Number(args[args.indexOf("--since") + 1]), until: Number(args[args.indexOf("--until") + 1]), includeSynthetic: false }, items: [], nextCursor: null, after: null, hasMore: false, coverage: { scope: "page", status: "exhausted" } }
         : args[0] === "app-host" && args[1] === "domain-orders" ? { open: true, count: 0, orders: [] }
+        : args[0] === "app-host" && args[1] === "traffic" ? { mode: "fleet", days: 7, startDay: "2026-11-27", endDay: "2026-12-03", surface: "all", totals: { visits: 0, uniqueVisitors: 0, twinkleWebViews: 0, audience: { ownerVisits: 0, botHits: 0 }, engagement: { engagedVisits: 0, engagementRate: 0, avgActiveSeconds: 0 }, funnel: { twinkleSignups: 0, signinTwinkleCompleted: 0, appAccountSignups: 0, twinkleLinks: 0 } }, recent24h: { visits: 0, uniqueVisitors: 0 }, sites: [], topReferrers: [], topCountries: [], alerts: [] }
         : { events: [], truncated: false };
       if (data instanceof Error) {
         // Failed children may leave an earlier successful receipt in place.
@@ -475,4 +476,32 @@ test("gather rejects pre-upgrade domain-orders responses and tolerates null coun
   assert.match(md, /- iso-since\.com · one_step_left · waiting on parent · since \? · verify pending \(9d left\)\n/);
   assert.match(md, /- huge-since\.com · setting_up · waiting on system · since \? · verify unknown · STUCK\n/);
   assert.ok(fs.existsSync(path.join(okDir, "review-state.json")));
+});
+
+test("gather collects app-host traffic summary and treats failures as unavailable evidence", async (t) => {
+  const failDir = fixture(t);
+  const failStub = runner(() => page());
+  const failBase = failStub.run;
+  failStub.run = (args, opts) => {
+    if (args[0] === "app-host" && args[1] === "traffic") {
+      failStub.calls.push(args);
+      return { ok: false, attempts: 1, durationMs: 1, json: { error: { code: "CLI_ADMIN_SITE_TELEMETRY_UNAVAILABLE", message: "not installed" } } };
+    }
+    return failBase(args, opts);
+  };
+  const failRes = await dailyRunGather({ adminOutputDir: failDir }, failStub);
+  assert.equal(failRes.status, "partial_failure");
+  assert.ok(failRes.data.failed.includes("app-host-traffic"));
+  assert.equal(failRes.data.appHostTraffic.complete, false);
+  assert.equal(failRes.data.appHostTraffic.visits7d, null);
+  const failMd = fs.readFileSync(path.join(failDir, "app-host-traffic-summary.md"), "utf8");
+  assert.match(failMd, /Unavailable \(collection failed: not installed\)\. Do not treat as 0 hosted-site visits\./);
+
+  const okDir = fixture(t);
+  const okRes = await dailyRunGather({ adminOutputDir: okDir }, runner(() => page()));
+  assert.equal(okRes.status, "success");
+  assert.equal(okRes.data.appHostTraffic.complete, true);
+  assert.equal(okRes.data.appHostTraffic.visits7d, 0);
+  const okMd = fs.readFileSync(path.join(okDir, "app-host-traffic-summary.md"), "utf8");
+  assert.match(okMd, /^## Custom domains & hosted apps/);
 });
