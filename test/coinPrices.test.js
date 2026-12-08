@@ -40,6 +40,16 @@ test("a builders price never prints as only \"Coins removed\"", () => {
   assert.equal(coinPriceDestination({ ...land, destination: "owner" }), "500 Coins to the app owner (extra review)");
 });
 
+test("flexible land review names the reference price, exact selection and starter size", () => {
+  const declaration = { plotSize: 16, keyFormat: "region:x:z", keyGroup: "plots", flexibleArea: {}, regions: ["main"],
+    reserved: [{ region: "main", why: "park", x0: -2, z0: 1, x1: 3, z1: 5 }] };
+  const lines = formatCoinPrices({ prices: [claim, land], land: declaration });
+  assert.match(lines.find((line) => line.includes("claim-plot")), /inside the rectangle its key names/);
+  assert.match(lines.find((line) => line.includes("land-plot")), /500 Coins removed.*base price for 16x16, scaled by area/);
+  assert.match(lines.join(" "), /park \(x -2\.\.3, z 1\.\.5\) in main/);
+  assert.match(lines.join(" "), /region:x0:z0:x1:z1.*4 to 32 blocks per side.*up to 256 blocks/);
+});
+
 test("admin review show prints the prices and the server's coin warnings", () => {
   const lines = [];
   const log = console.log;

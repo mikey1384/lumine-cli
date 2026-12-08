@@ -54,6 +54,8 @@ test("set-rules is a dry run unless --confirm and sends only the rules named", (
   const live = buildLandOperation({ action: "set-rules", options: { ...options, adminConfirm: "true", adminLandSwitches: "none", adminLandFriends: "none", adminLandRuleBuild: "" } });
   assert.deepEqual(live.body.rules, { switches: [], friends: [] });
   assert.equal(live.mutates, true);
+  const allow = buildLandOperation({ action: "set-rules", options: { ...options, adminLandRuleBuild: "allow", adminLandRuleUse: "allow", adminLandAllowed: "7" } });
+  assert.deepEqual(allow.body.rules, { build: "allow", use: "allow", switches: ["tnt"], allowed: [7] });
   assert.throws(() => buildLandOperation({ action: "set-rules", options: { ...options, adminLandRuleBuild: "all" } }), /me, friends or everyone/);
   assert.throws(() => buildLandOperation({ action: "set-rules", options: { ...base, adminBuild: "363", adminCoinKey: "k", adminReason: "x" } }), /at least one rule/);
   assert.throws(() => buildLandOperation({ action: "set-rules", options: { ...options, adminConfirm: "yes" } }), /--confirm on its own/);
