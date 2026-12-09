@@ -17,13 +17,13 @@ Exact syntax, flags, refusals and output fields are in the linked section. Write
 | Remove a post from Featured / add one | `subject unfeature <id>` / `subject feature <id>` | [Subject and Featured mutations](#subject-and-featured-mutations) |
 | Change the Featured board (add, reorder, rotate) | `featured add`, `featured reorder`, `featured rotate --remove-subject-ids … --add-subject-ids …` | [Subject and Featured mutations](#subject-and-featured-mutations) |
 | Apply an approved Featured plan exactly | `featured plan …` then `featured apply --file featured-plan.json` | [Exact approved refresh and resumable comment encouragement](#exact-approved-refresh-and-resumable-comment-encouragement) |
-| Reveal a secret post (needed before setting its effort) | `subject reveal <id>` | [Canonical lists and inspection](#canonical-lists-and-inspection), [Subject and Featured mutations](#subject-and-featured-mutations) |
-| Set a Subject's effort/reward level | `subject effort set <id> --level <n>` | [Subject and Featured mutations](#subject-and-featured-mutations) |
+| Reveal a secret post to read its thread | `subject reveal <id>` | [Canonical lists and inspection](#canonical-lists-and-inspection), [Subject and Featured mutations](#subject-and-featured-mutations) |
+| Review recommendation-note decisions | `insights recommendation-notes [--days <1-14>] [--sample-limit <1-50>]` | [Recommendation-Note Judge Telemetry](#recommendation-note-judge-telemetry) |
 | Mark a Subject as made by its poster | `subject creator set-made-by-poster <id>` | [Subject and Featured mutations](#subject-and-featured-mutations) |
 | Read a post and its comments | `subject get <id> --include-comments`, `subject comments <id> --cursor …` | [Canonical lists and inspection](#canonical-lists-and-inspection) |
 | Publish the daily update article | `subject post-update --file article.json` | [Twinkle Newspaper](#twinkle-newspaper) |
 | Print the newspaper | `news edition`, `news claim`, `news submit --claim claim.json --file editorial.json`, `news print` | [Twinkle Newspaper](#twinkle-newspaper) |
-| Recommend / reward / skip a post | `post recommend <id>`, `post reward <ref> --twinkles <n>`, `post skip <ref>`, `post skip-batch` | [Recommendation, Karma approval, and Twinkle rewards](#recommendation-karma-approval-and-twinkle-rewards), [Skip decisions](#skip-decisions) |
+| Recommend / skip a post | `post recommend <id>`, `post skip <ref>`, `post skip-batch` | [Recommendation, Karma approval, and Twinkle rewards](#recommendation-karma-approval-and-twinkle-rewards), [Skip decisions](#skip-decisions) |
 | Comment / reply as Zero or Ciel | `comment draft <ref> --file …` then `comment post --draft-id <id>`; `comment reply comment:<id> --file …` | [Standalone comment sessions](#standalone-comment-sessions), [Persona-backed comments and replies](#persona-backed-comments-and-replies) |
 | Check what Zero/Ciel know about a Twinkle feature before writing as them | `feature-guide --query <words>` / `--key <key>` / `--new` (no flags: every entry); drafts already carry the thread's entries and the bot's voice in `writeAs` | [Persona-backed comments and replies](#persona-backed-comments-and-replies) |
 | Fix a published bot comment | `correction start` … `comment edit <commentId> --file …` … `correction complete` | [Narrow comment-correction sessions](#narrow-comment-correction-sessions) |
@@ -499,7 +499,7 @@ coins, streaks, buckets, messages, or public content.
 
 The CLI never makes the qualitative judgments in this section; they are the
 standing instruction for the operator or agent and apply to every verb below:
-recommends, rewards, effort levels, Featured, skips, comments, and replies. It
+recommendations, Daily Spotlight Boost selections, skips, comments, and replies. It
 does enforce deterministic server-provable boundaries documented below, such
 as the posting-date and lifetime-history gates for a new Featured addition.
 
@@ -561,27 +561,19 @@ the most thought-provoking posts.
 - **Reserve `post skip` for genuine noise** — card-sale and coin-begging spam,
   keyboard mash, duplicates, engagement farming — not for sincere posts that
   merely look unimpressive.
-- **Effort levels are not a verdict on the child.** Level 1 on a thin post is
-  ordinary bookkeeping; it never means the author deserves less attention, and
-  it pairs well with a warm comment. Judge the depth the Subject invites, not
-  merely the number of words in its prompt: a genuinely thought-provoking
-  question should normally receive Level 3. Level 3 is the highest delegated
-  setting, and tells respondents that substantial, carefully reasoned answers
-  are wanted.
+- **Spark Lv.1–5 is earned by the community.** Each level reflects distinct commenters on the Subject whose replies another member recommended. New milestones, original Subject awards and peer-recommended author awards accumulate until the author taps **Collect Your Rewards** in Rewards. Subject/comment effort assignments, manual Twinkle grants and “everyone can reward” are retired. XP Video stars still set watching rates and Reward Boost.
 - **Ongoing series are participation, not noise.** Daily records, journals,
   logs, recurring updates, and serialized creative work are not spam, filler,
   engagement farming, or duplicates merely because they reuse a title or
   format, or because one installment is concise. Review the series context and
-  what the current entry contributes. Never lower effort, skip, withhold a
+  what the current entry contributes. Never skip, withhold a
   recommendation or comment, or propose Featured removal solely because of
   that recurring format or brevity; only an actual duplicate or genuine noise
   is treated as such.
 - **Sincere requests for personal help are Featured material.** Posts asking
   the community for advice about school, friendships, loneliness, or other
   ordinary real-life problems embody Twinkle's purpose; being personal is never
-  a reason to suppress them or judge them unsuitable. Receiving support does not reduce their value. They still participate in the daily
-  Featured refresh below: rotating the spotlight is not withdrawing support,
-  and a good post does not require an indefinite pin.
+  a reason to suppress them or judge them unsuitable. Receiving support does not reduce their value. Use the Daily Spotlight Boost to bring fresh discussions into Home and continue supporting earlier threads through replies.
 - **Speculative privacy is never an editorial signal.** Do not lower, remove,
   unfeature, or escalate content because it might identify someone, mentions a
   school, city, class, or ordinary location, or invites everyday community
@@ -599,24 +591,8 @@ the most thought-provoking posts.
   depth, existing popularity, or raw recommendation counts. Genuine engagement
   does not mean bait, spam, or reward farming. Age, brevity, simplicity, prior
   recognition, or a modest description does not make a Subject low-quality.
-  Daily rotation is an independent editorial reason to refresh a good post's
-  slot; do not invent a defect to justify it.
-- **Aim to replace all of yesterday's Featured Subjects each day.** During a
-  full daily management review, plan a complete refresh of the previous day's
-  board with recent, never-before-Featured Subjects, ordered by likely genuine
-  engagement. A small handful of swaps is not the default target. Use the
-  Bangkok calendar day, not the number of runs: do not churn pins newly added
-  today because a follow-up starts another session. Quality and eligibility
-  still apply. If there are too few eligible candidates, a current explicit
-  keep instruction, an unread thread, or another concrete constraint, explain
-  each retained pin and the shortfall; do not pad the list or silently settle
-  for a partial refresh. An earlier positive assessment is not a permanent
-  keep instruction. New installments can carry a series forward without
-  treating earlier ones as noise. This daily target changes editorial judgment,
-  not mutation authority: show the full proposed rotation and obtain Mikey's
-  go-ahead before removing or reordering any pins. One go-ahead for that exact
-  complete plan authorizes executing all its swaps, not just the first one;
-  carry it through and verify the final board without seeking per-item approval.
+  A previous selection can make room for another good Subject when its Daily Spotlight Boost fades.
+- **Daily Spotlight Boost.** Home’s algorithmic **Hottest Today** Spotlight combines community momentum with a fading editorial boost, strongest for the first 24–48 hours. The `featured` commands manage Subjects receiving that boost. Choose fresh, discussion-worthy Subjects that invite members to reply to each other. Refresh previous-day selections each Bangkok day while protecting Mikey’s manual selections from today or yesterday (Korean time) and any explicit keep instructions. Retain today’s selections on same-day follow-ups. Apply the daily plan and verify the board and live Spotlight. Record any shortfall when eligible candidates are scarce.
 - **A "new" Featured addition has two non-negotiable eligibility gates.** When
   Mikey asks for new Featured subjects, additions, or replacements, a candidate
   must both (1) have been posted recently and (2) have never appeared on the
@@ -629,27 +605,15 @@ the most thought-provoking posts.
   cannot prove that history, leave the candidate out and report the capability
   gap instead of guessing. Quality is still required after both gates pass;
   recent and never-Featured does not make filler acceptable.
-- **The live Featured board is Mikey's word.** Do not remove or reorder a
-  currently Featured subject without first showing Mikey the planned removals
-  and replacements and getting his go-ahead. Additions have standing approval
-  when a fresh `featured list` is below its delegated-admin maximum: proactively
-  feature genuinely reviewed, editorially strong new subjects without asking
-  case by case. Judgment, not a quota: never add filler. If a subject that was Featured or pinned during an earlier
-  run is no longer on `featured list`, treat that as Mikey having removed it
-  deliberately — never re-feature it to "restore" the board, even when space
-  is available, and never treat any subject as a permanent fixture from memory
-  or old run notes. Derive the board fresh from `featured list` at the start of
-  every Featured review or mutation; the only pins that exist are the ones
-  currently on it.
+- **Respect the live board.** Read `featured list` and its canonical history before changing selections. Preserve Mikey’s removals and the protected selections above. Manual overrides outside the daily boost need his direction.
 
 Sensitive disclosures, active disputes, and anything needing crisis or medical
 judgment remain out of scope for a bot comment no matter how neglected the post
 is. Those go to Mikey.
 
-### Daily Featured comments and refresh
+### Daily Spotlight Boost and comment review
 
-This is a standing duty for every **full daily management review**, after the
-newspaper duty. It is not an instruction to start or repeat a full run when
+Start the Daily Spotlight Boost when the full run opens. Continue the full comment review after the newspaper. It is not an instruction to start or repeat a full run when
 Mikey requests a small edit, proposal, or other scoped action. A request only
 to discuss Featured candidates authorizes discussion, not recommendations or
 pin changes. The technical `--scope featured` envelope permits the review-bound
@@ -660,12 +624,11 @@ it never authorizes unrelated daily work or generic recommendation commands.
    from a fresh `featured list`, save the dated board, and inspect each full
    Subject and all top-level comments and nested replies. Include old and
    already-viewed comments, not just new ones, the recommendation queue, or a
-   sample of the thread. Review outgoing Subjects before their approved
-   rotation so their commenters are not missed; review any newly added
-   Subjects' threads too. Use `featured comments scan --checkpoint <file>` to
+   sample of the thread. Keep the outgoing thread snapshot for comment review
+   and read the newly promoted Subjects’ threads too. Use `featured comments scan --checkpoint <file>` to
    download every snapshot-bound page, then actually read every listed page
    file before `featured comments acknowledge --checkpoint <file> --reviewed`.
-   Fetching does not acknowledge reading. A fresh scan after rotation covers
+   Fetching does not acknowledge reading. A fresh scan after applying the boost covers
    the incoming board. `commentsIncluded: false` or a locked secret is not
    an empty thread: use the ordinary authorized reveal path, never bypass
    secret semantics, and report any inaccessible or unfinished coverage.
@@ -683,52 +646,15 @@ it never authorizes unrelated daily work or generic recommendation commands.
    appears on Featured. System/view notifications and the bots' own comments
    are context to read, not user participation to boost or count toward this
    duty. Leave narrow concrete-safety cases for Mikey under the existing rules.
-3. **Separate encouragement from reward eligibility.** The ordinary action is
-   a selected item in `featured comments recommend --file <decisions.json>
-   --checkpoint <recommend-checkpoint.json>`,
-   omitting `anyoneCanReward` and `rewardTwinkles` (defaults: `false` and `0`).
-   Turn on the UI's "everyone can reward" option (`anyoneCanReward: true`) only
-   when the comment independently deserves that stronger endorsement; direct
-   Twinkle rewards are selective too. Do not withhold a basic recommendation
-   just because rewards are not deserved, and do not mass-enable rewards to
-   satisfy this duty. Honor canonical Zero/Ciel deduplication: already-
-   recommended comments still get read, but need no second recommendation or
-   daily reward. A bare recommend does not revoke an existing reward
-   permission; never claim it switched one off. This duty is not authority to
-   downgrade past decisions.
-4. **Propose the whole daily refresh, get approval, then execute it.** Identify
-   carryover pins from the saved board and canonical Featured history, without
-   assuming missing pins should be restored. Review replacements under the
-   recency and never-Featured gates above and rank them by the engagement they
-   invite. Show Mikey a specific old-Subject -> new-Subject mapping with titles,
-   IDs, canonical URLs, reasons, and the proposed final order, plus any retained
-   pins and specific constraints. Explicitly ask for his go-ahead and wait
-   before performing the rotation. Daily freshness and giving new conversations
-   a turn are sufficient editorial reasons; a prior Subject need not become bad
-   or unsuitable first. Keep existing removal/reorder approval and
-   addition-capacity boundaries intact. After Mikey approves the exact plan,
-   autonomously perform **all approved swaps and the approved ordering**,
-   without per-item approval or asking him to operate the website. Prepare the
-   server-stored `featured plan` before presenting it, then use
-   `featured apply --file <plan.json> --approve <hash>` only after that exact
-   plan gets his go-ahead. Membership and final ordering commit together; the
-   server rechecks the original board, history revision, and new-candidate
-   eligibility inside the board transaction. Verify the exact final membership
-   and order from the server, then report completion. Recover retryable
-   failures within the approved scope; if intervening owner changes,
-   eligibility changes, or an API limit require a materially different plan,
-   preserve the new state, report what actually completed, and seek approval
-   for that difference instead of substituting candidates or overwriting
-   changes. Report proposals separately from completed actions. Approval is for
-   the presented plan, not future boards.
+3. **Recommend reviewed comments.** Use `featured comments recommend --file <decisions.json> --checkpoint <checkpoint.json>` with each selected comment and page ID. Read previously recommended comments too. Canonical bot deduplication handles repeats.
+4. **Apply the Daily Spotlight Boost.** Start from the saved board and canonical history, prepare the server-stored `featured plan`, and apply its exact hash within the daily authority above. Verify final membership and board order, then check the live Spotlight. Record the outgoing and incoming Subjects’ titles, canonical URLs, reasons and any retained selections. Preserve intervening owner changes and re-evaluate a stale plan against the live board.
 5. **Make coverage and encouragement auditable.** In the final full-run report,
    state Subjects covered, comments read, new basic recommendations,
-   already-recommended comments, selective reward-eligibility grants/direct
-   rewards, and genuinely skipped categories. Use canonical results, not
+   already-recommended comments and genuinely skipped categories. Use canonical results, not
    attempted commands, for action counts. Report any unread Subjects/pages
    explicitly; never call a sample, a filtered queue, or a blocked thread a
    completed all-Featured-comment review. Include refresh progress and any
-   carryovers as required in the `Featured rotation` report section below.
+   carryovers as required in the `Daily Spotlight Boost` report section below.
 
 ## Math Lab content duty in full daily management
 
@@ -1218,7 +1144,19 @@ remain open. The scan never changes sponsor status or applies a sanction; use th
 
 During a full review, record only qualifying escalations as they are confirmed. `daily-run report` composes the active run's canonical audit events, successful mutations, completed queue scans, recorded escalations and the most useful brief deltas into one result. Generate it before `complete`: run-scoped reads need the current active run. After completion, `daily-run report --run <completed-run-id>` is the run-independent recovery path. It reconstructs immutable run/audit/coverage/escalation evidence and the closed-day calendar cost view at the run's completion boundary, labelled `historical_reconstruction`: later canonical ledger corrections to those closed days are reflected, while the boundary day's then-open cost bucket is omitted. The former live brief, carry-over-todo snapshot and pending sponsor-application count are returned as unavailable, not synthesized from today's state; sponsor scan/case status is labelled as current canonical state for that run's scan. Queue coverage is written automatically only after an `--all` traversal reaches canonical exhaustion; an interrupted scan stays in its local checkpoint and cannot be misreported as complete.
 
-**Every agent-authored final full-management report includes a `Featured rotation` section.** Base it on the dated starting board, a fresh `featured list` and canonical history. Report the target of replacing **all previous-day pins**, the exact proposed/completed outgoing-to-incoming mapping, and each retained pin with its reason. Rank new candidates by likely genuine member engagement, not thoughtfulness. Include the all-Featured-comment coverage and encouragement counts described above. When genuine capacity exists, make and report strong additions under the standing approval above; do not defer them as proposals. Every proposed or completed new addition must include its posting date and canonical never-Featured evidence; omit it when either gate is unverified. If a complete refresh is constrained, state the shortfall, including inadequate eligible inventory, inaccessible context, specific keep instructions, or pending approval. Do not report `None` merely because yesterday's posts are still good or have received support. Removing or reordering pins remains a proposal until Mikey gives his go-ahead; a pending proposal is not a completed refresh. After approval, execute and verify the entire approved plan without asking again for each swap. Never omit this section from a full-run report.
+**Every full-management report includes Daily Spotlight Boost.** Include the dated starting board, verified final board, outgoing and incoming Subjects with URLs and reasons, retained manual selections, and any eligibility or coverage gaps. Report the comment coverage and encouragement counts. Distinguish the editorial board order from the community-ranked Home Spotlight.
+
+### Recommendation-Note Judge Telemetry
+
+Every full Daily Website Management run reviews `recommendation-notes.json` from gather or runs:
+
+```bash
+lumine admin insights recommendation-notes --days 1 --sample-limit 25 --json
+```
+
+This delegated admin read accepts a rolling 1–14 day window (default 1) and up to 1–50 newest samples per outcome (default 25). `data.summary` counts current evaluation rows by decision, reject code and model. Awarded notes, quality refusals and exploit flags contribute to `totalEvaluated`. Operational skips (e.g. cap reached or superseded) and pending rows have separate counts. `data.rejectedSamples` includes quality refusals and exploit flags. A retry can replace the current evaluation for the same recommender and target.
+
+**Full-run report entry — Recommendation-Note Judge Telemetry.** Report the window, awarded and rejected totals, counts by `rejectCode`, exploit flags, skips and pending rows. Review actual accepted and rejected samples with their target title, note text and judge reason. Cite representative evaluation IDs. Flag apparent false positives/negatives with the model and the specific prompt adjustment to investigate, or state what the sample showed. Identify empty samples and failed reads separately.
 
 ### Daily-run conveniences (CLI 0.2.95)
 
@@ -1232,7 +1170,7 @@ lumine admin report serve --file <dir>/daily-management-report.md [--port <n>] [
 These compose the documented commands in this contract, running them as child processes, so every scope check, audit and pagination rule applies unchanged.
 - **Arena members waiting for papers come first.** `arena paper-queue --cursor <member-id> --limit <1-100> --json` lists members blocked by the lack of a fresh complete published paper, using the member-facing pass/retry and solo-mastery rules. Follow every `nextCursor`, including after an empty page; require `demandBasis: waiting-published-papers-v1`. Group all pages by exam/difficulty and prioritize these waiting members before generic unseen-question depth. Failed ordinary papers remain retryable; open/pending-marking sittings are not publication waits. Ten successful distinct Full Hard clears, with Zero/Ciel allowed, are needed between solo mastery attempts. The pass and full-marks 20× XP/Coins rewards are separately reserved, each once. Publish complete independently reviewed papers and verify the same members can advance. `gather` collects this queue first as `arena-paper-queue-N.json`, with `paperQueue.complete/pages/waitingTracks`; missing, malformed or partial coverage must not be reported as an empty healthy queue. Use the workspace CLI until npm publication is verified. This step grants no new authoring spend or publication authority.
 - **`gather`** saves its fixed set of read-only reports into `<dir>`, including the canonical published Math Lab queue in `math-lab-queue.json` and all types of pending Build review requests in `build-reviews-N.json`. Build reviews follow `nextCursor` to exhaustion; `gather.json` → `buildReviews` records `complete`, attempted `pages` and collected `items`. A failed/malformed page, cursor loop or 100-page bound reports incomplete coverage, never an empty healthy queue. Read the current collection once; it replaces the rewards-only list. Older packages without `buildReviews` need a separate `review list --status pending` collection through cursor exhaustion. Previous queue receipts stay on disk as history but are not current evidence and add no reading duty after a new gather. It is not the complete daily checklist: app refills/usage, individual review assessments, sponsor integrity and other duties need their own steps. Repository agents follow the current full-run coverage index in `agent-guides/lumine-admin.md`. It follows `bot-output` to exhaustion and renders `bot-chats.txt`, then lists any failed step in `gather.json`. Total/per-step `durationMs`, attempts and recovered reads make recurring slow or failing collection steps visible during the daily review. It also creates `review-state.json`: collection never acknowledges reading. While it runs, `gather.json` is rewritten after every step with `inProgress: true` and the steps so far; the final summary replaces it with `inProgress: false`. An `inProgress: true` file means the collection was interrupted: rerun the same gather with `--resume`. A hang-up from a closing parent shell does not stop it. Children bypass update checks, require matching fresh stdout/file receipts, and retry an unconfirmed opted-in read at most once. Mutations never auto-retry. It needs the active run for run-scoped reads.
-- **`progress`** reads local review state and explicit operator acknowledgments, writes private `progress.json`, and keeps reading, canonical effort mutations, the run lease, and browser checks separate. `collectionFailures` includes failures without a page file, such as a cursor loop; acknowledging the available files cannot make an incomplete collection complete. A fresh successful gather clears those failures. Add all required duties for the actual run scope and its carryovers; collection alone is not a full review. A completed run lease cannot complete a pending duty. Reading acknowledgments bind to the current file bytes and are operator attestations, not proof of comprehension.
+- **`progress`** reads local review state and explicit operator acknowledgments, writes private `progress.json`, and keeps reading, judge review, the run lease, and browser checks separate. `collectionFailures` includes failures without a page file, such as a cursor loop; acknowledging the available files cannot make an incomplete collection complete. A fresh successful gather clears those failures. Add all required duties for the actual run scope and its carryovers; collection alone is not a full review. A completed run lease cannot complete a pending duty. Reading acknowledgments bind to the current file bytes and are operator attestations, not proof of comprehension.
 - **`featured candidates`** returns Subjects posted after the Bangkok-midnight cutoff that are off the board and provably never Featured, each with its human/bot comment counts, explicit comment truncation/completeness, and whether Mikey has viewed it. Counts from truncated context are partial. An unavailable Subject context fails the collection. Eligibility only: ranking stays editorial.
 - **`report serve`** detaches a loopback server that answers only `/`, `marked.min.js` and the report Markdown. `--open` opens Chrome and reports whether the OS accepted the request. Render, navigation and original-source verification remain pending until actually checked. Startup failures stop only the child this command started.
 
@@ -1249,13 +1187,13 @@ Generic mutations persist their exact operation/account/run/session key before s
   "protocol": 1,
   "runId": 107,
   "runReport": { "file": "run-report.json", "bytes": 123, "sha256": "<full digest>" },
-  "requiredDuties": ["effort-levels", "report-browser", "football-coach"],
+  "requiredDuties": ["recommendation-notes", "report-browser", "football-coach"],
   "reading": [{ "file": "bot-chats.txt", "bytes": 456, "sha256": "<full digest>", "complete": true, "readAt": "2026-10-01T00:00:00Z" }],
-  "duties": [{ "id": "effort-levels", "status": "completed", "evidence": [{ "file": "run-report.json", "bytes": 123, "sha256": "<full digest>" }], "note": "All candidates considered; preserve higher-authority levels." }]
+  "duties": [{ "id": "recommendation-notes", "status": "completed", "evidence": [{ "file": "recommendation-notes.json", "bytes": 123, "sha256": "<full digest>" }], "note": "Reviewed accepted and rejected samples with target context and recorded findings in the report." }]
 }
 ```
 
-Use actual byte counts/digests and acknowledge only work performed. Every evidence reference stays inside the run directory. Changed files invalidate reading acknowledgments. Effort totals use the canonical report's `subject.effort.set` audit counts, with failed attempts counted separately; unavailable receipts remain unknown.
+Use actual byte counts/digests and acknowledge only work performed. Every evidence reference stays inside the run directory. Changed files invalidate reading acknowledgments.
 
 ### Full management report in Chrome
 
@@ -2206,7 +2144,7 @@ lumine admin subjects candidates --after 2026-08-01T00:00:00Z \
   --all --checkpoint subjects.json --json
 lumine admin subjects candidates --since-run --all --json
 lumine admin subjects candidates --include-legacy --all --json
-lumine admin subjects candidates --effort unassigned --json
+lumine admin subjects candidates --json
 lumine admin subjects candidates --unviewed --json
 lumine admin builds candidates --all --limit 50 --json
 lumine admin builds review build:884 --output-dir ./build-review --json
@@ -2214,10 +2152,7 @@ lumine admin builds review build:884 --output-dir ./build-review \
   --interact ./build-review/steps.json --json
 ```
 
-A secret Subject's effort can't be set until its secret is revealed
-(`CLI_ADMIN_SECRET_REVEAL_REQUIRED`). `subjects candidates` marks such rows
-with `needsReveal: true` and the exact `revealCommand`
-(`lumine admin subject reveal <id>`); run it before `subject effort set`.
+Reveal a secret Subject before reading its full thread with `lumine admin subject reveal <id>`.
 
 Schemas:
 
@@ -2620,7 +2555,6 @@ content and compare its significance to members with the day's other stories.
 
 ```bash
 lumine admin subject reveal 123 --json
-lumine admin subject effort set 123 --level 2 --json
 lumine admin subject creator set-made-by-poster 123 --json
 lumine admin subject feature 123 --json
 lumine admin subject unfeature 123 --json
@@ -2648,12 +2582,11 @@ type SubjectReveal = SubjectGet & {
   };
 };
 
-type SubjectEffortSet = SubjectGet & {
+type SubjectCreatorSet = SubjectGet & {
   status: "success" | "already_done";
   changed: boolean;
 };
 
-type SubjectCreatorSet = SubjectEffortSet;
 
 type FeaturedList = Success<{
   subjects: Subject[];
@@ -2732,8 +2665,7 @@ type FeaturedRotate = FeaturedList & {
 
 `reveal` publishes the existing hidden “viewed without responding” notification
 as the selected bot, with the ordinary notification and socket side effects.
-Effort assignment rejects an unrevealed secret subject. Creator attribution
-requires an attachment. Both enforce the website's moderator-precedence rule:
+Creator attribution requires an attachment and enforces the website's moderator-precedence rule:
 when a strictly higher-level moderator recorded the current value, the mutation
 fails with `CLI_ADMIN_MODERATOR_PRECEDENCE` (the bots compare at the shared
 canonical effective level). Every response is reloaded from the writer.
@@ -2783,9 +2715,8 @@ an already-present subject fails instead of inferring a retry from board shape.
 Use the ordinary singular `subject feature` only for an explicit manual
 override; it does not claim that a subject is new.
 
-Featured rotate is the direct, atomic replacement verb for an approved
-rotation. `--remove-subject-ids` names the exact current members Mikey approved
-for removal; `--add-subject-ids` names the same number of replacements in
+`featured rotate` atomically replaces editorial selections.
+`--remove-subject-ids` names the exact current members going off boost; `--add-subject-ids` names the same number of replacements in
 descending editorial relevance. The API locks the canonical board, requires
 every removal to still be present and every addition to still be absent,
 validates every subject, then commits one complete-set replacement. Additions
@@ -2803,11 +2734,7 @@ The server also enforces live, recent, provably never-Featured additions. Pass
 defaults to seven days before the current Bangkok day's midnight. The exact
 approved-plan workflow below always requires an explicit cutoff.
 
-This mutation does not choose candidates or override the editorial gates above.
-Before invoking it, the management agent must have freshly reviewed the board,
-shown Mikey the removals and replacements, received his go-ahead, and verified
-that every proposed new addition is recent and has never previously been
-Featured from canonical evidence.
+Verify current membership, posting dates and lifetime promotion history before executing a Daily Spotlight Boost. Manual overrides outside the daily procedure need Mikey’s approval.
 
 ### Exact approved refresh and resumable comment encouragement
 
@@ -2819,7 +2746,7 @@ instruction, but Mikey removed it on October 19 at 06:28:27 UTC (canonical event
 never restored. This supersedes the older instruction to offer yesterday's
 manual pins for rotation.
 
-For the daily old-to-new proposal, prepare a canonical plan without changing pins:
+Prepare the Daily Spotlight Boost with a canonical plan:
 
 ```bash
 lumine admin featured plan --remove-subject-ids 30,20 \
@@ -2832,8 +2759,7 @@ the **entire final ordered board**, including retained pins; without it,
 additions lead in supplied order and retained pins keep their relative order.
 The receipt contains titles, IDs, URLs, replacement pairs, final order, posting
 cutoff, run/actor identity, expected board and history revision, and `planHash`.
-Add qualitative reasons, show Mikey the exact mapping/order, and wait for his
-go-ahead. A generated hash is not itself human approval. After approval:
+Record the editorial reasons. Apply the authorized daily boost with the exact plan hash and report the verified result:
 
 ```bash
 lumine admin featured apply --file featured-plan.json \
@@ -2848,7 +2774,7 @@ inferred. The CLI then reads the live board and verifies exact membership/order.
 Retry the identical apply command after uncertain transport failure; it reuses
 the same idempotency key. If the final read fails or finds an intervening change,
 the error retains the canonical apply receipt and never restores old state.
-A different run requires a fresh plan and renewed approval, except an
+A different run requires a fresh plan, except an
 approvals run started with `--source-run <the plan's run>`, which can apply
 that exact plan with the same hash (or prepare a new one).
 
@@ -2911,16 +2837,13 @@ returned review ID, coverage receipt ID, and each selected comment's page ID:
   "coverageId": 1050,
   "selections": [
     { "commentId": 120, "pageId": 1001 },
-    { "commentId": 119, "pageId": 1001, "anyoneCanReward": true },
-    { "commentId": 118, "pageId": 1001, "anyoneCanReward": true, "rewardTwinkles": 3 }
+    { "commentId": 119, "pageId": 1001 }
   ]
 }
 ```
 
 The agent chooses comments by context under the generous encouragement policy;
-the tool never auto-selects them. Reward permission defaults off; the only
-direct reward option is an explicitly selected 3-Twinkle pairing. Existing
-permissions are not revoked by a basic recommendation. Then apply and report:
+the tool never auto-selects them. Apply and verify the selected recommendations:
 
 ```bash
 lumine admin featured comments recommend --file featured-decisions.json \
@@ -2960,9 +2883,6 @@ report's selected `alreadyDone` actions as all previously recommended comments.
 lumine admin post recommend 123 --json
 lumine admin post recommend https://www.twin-kle.com/ai-stories/88 --json
 lumine admin post recommend comment:456 --json
-lumine admin post recommend comment:456 --anyone-can-reward \
-  --reward-twinkles 3 --idempotency-key review-456-v1 --json
-lumine admin post reward comment:456 --twinkles 3 --json
 ```
 
 Numeric targets default to `subject`. Use `subject:<id>`, `comment:<id>`,
@@ -2972,10 +2892,7 @@ Numeric targets default to `subject`. Use `subject:<id>`, `comment:<id>`,
 For daily Featured-comment encouragement, prefer the review-bound
 `featured comments` workflow above so coverage and outcomes stay linked.
 The generic bare comment recommendation is not available in a Featured-only run.
-`--anyone-can-reward` and `--reward-twinkles` are separate, selective judgments,
-not required for an ordinary worthwhile comment.
-Follow **Daily Featured comments and refresh** for full-thread coverage and
-the intentionally generous basic-recommendation threshold.
+Follow **Daily Spotlight Boost and comment review** for full-thread coverage. Old management receipts can contain prior-recommender approval, paired Twinkle grants and “everyone can reward” fields. These are retired daily procedures. Use the saved note decision and Rewards vault for current recommendation KP and author XP.
 
 ```ts
 type PriorRecommendationApproval = {
@@ -3000,82 +2917,7 @@ type Recommend = Success<
   }
 >;
 
-type MaxRecommend = Success<
-  Recommend["data"] & {
-    pairing: {
-      recommendationId: number;
-      anyoneCanReward: true;
-      requestedTwinkles: 3;
-      rewardStatus:
-        | "created"
-        | "already_rewarded"
-        | "maximum_reached"
-        | "insufficient_coins"
-        | null;
-      alreadyRewarded: boolean;
-      rewardCaps: RewardState["caps"] | null;
-      retrySafe: true;
-      existingManagementReward?: {
-        rewardId: number;
-        publicActorUserId: number;
-        amount: number;
-      };
-    };
-  }
->;
-
-type RewardThree = Success<
-  (SubjectGet["data"] | CommentGet["data"] | StandalonePostGet["data"]) & {
-    rewardOperation: {
-      status: "created" | "already_rewarded" | "maximum_reached" | null;
-      amount: number;
-      reward: Record<string, unknown> | null;
-      caps: RewardState["caps"] | null;
-    };
-  }
->;
 ```
-
-Zero/Ciel are normalized to effective Level 5 only inside the shared canonical
-recommendation-approval decision. This grants no delegation, management
-authority, or other permission. A newly activated qualifying recommendation
-approves eligible earlier lower-level recommenders through the existing
-`users_rewards` recommendation mechanism and multiplier. It excludes the
-content author's self-recommendation, the approving bot, both management bots,
-Level 5+ users, deleted rows, and existing ineligible rows. The approval then
-runs the same absolute canonical Karma recomputation as `/user/karma`, using
-writer-locked state. A new approval reports the canonical 10-point contribution;
-a retry reports zero newly awarded and the same confirmed absolute balance.
-
-Recommendation history is checked across both management bots, so rotation
-does not recommend the same target again. Exception: the request asks for
-`--anyone-can-reward` and the other bot's recommendation lacks that permission;
-then the actor makes its own recommendation so the permission and paired reward
-are honored. When the other bot's recommendation does satisfy the request, the
-`managementBotDeduplication` payload is returned and any requested 3-Twinkle
-reward is still processed. A bare recommend never downgrades an existing
-recommendation's anyone-can-reward permission; only an explicit
-`--anyone-can-reward` changes it, and only in the granting direction.
-Changing only `anyoneCanReward` does not rerun prior-recommender approval.
-Approval reward rows are locked and writer-read, so concurrent or restored
-attempts cannot insert the same approval twice.
-
-Both the standalone and combined reward paths also inspect existing 3-Twinkle
-management rewards across Zero and Ciel. A canonical three from either bot is
-reported as already rewarded; no second management reward is added.
-
-The separate 3-Twinkle reward targets the worthwhile canonical post or comment.
-It uses the selected bot and Twinkle's ordinary canonical Level and recipient
-rules; Mikey is never charged while Zero/Ciel is displayed. Zero and Ciel are
-exempt from recommendation and reward coin charges in the shared canonical
-mutation helpers, so neither `insufficient_coins` nor a bot balance decrease
-can occur for them; every human actor still pays under the existing
-Level-based rules. The reward transaction serializes the rewarder and
-cap-bearing content row, then adds only the amount needed for that actor to
-total exactly three. Existing three is `already_done`; a cap is
-`maximum_reached`.
-If recommendation succeeds but reward fails, the command exits nonzero with
-`partial_failure` and `retrySafe: true`.
 
 ## Skip decisions
 
@@ -3096,8 +2938,7 @@ queue eligibility predicates honor either bot's row. Human moderators' Earn
 queues are deliberately unaffected: the bots are not database supermods, so a
 bot skip never hides content from a human, who may judge differently.
 
-Targets are `comment`, `aiStory`, and `dailyReflection` only; subjects leave
-their queue through effort assignment. Skipping an already-skipped item (by
+This command supports `comment`, `aiStory` and `dailyReflection` targets. Skipping an already-skipped item (by
 either bot) returns `already_done` with `changed: false`. The optional
 `--reason` (at most 500 characters) is stored in the private audit row's
 metadata as the agent's memory of the judgment, not public content.
@@ -3126,14 +2967,13 @@ type PostSkip = Success<{
 ## Twinkle Newspaper
 
 **Daily website-code update article (Mikey, 2026-10-28):** before claiming an
-edition, the duty bot (Zero/Ciel) publishes a real Subject at reward/effort level
-**2** about member-relevant website code changes shipped since the previous
+edition, the duty bot (Zero/Ciel) publishes a real Subject about member-relevant website code changes shipped since the previous
 paper. Check Git/push history against successful production deployments and the
 actual live revision, then explain the useful changes in plain language; a push
 or a proposed fix is not a release. This is website development news, not a
 roundup of member posts or internal tooling. Cite that Subject's actual event
 from the claim digest and include the linked article on every front page; use
-it as the lead only when its significance warrants it. Verify author, level,
+it as the lead only when its significance warrants it. Verify author,
 source link and printed placement, and avoid duplicate posts or repeated release
 coverage. If no relevant changes shipped, say so briefly without inventing news.
 The standing instruction authorizes this scoped post and coverage only, no
@@ -3152,7 +2992,7 @@ lumine admin subject post-update --file article.json --confirm --json
 ```
 
 The first command is a read-only preview. The second publishes as the selected
-run's duty bot at level 2; `newspaper` or `full` run scope is required. The file
+run's duty bot; `newspaper` or `full` run scope is required. The file
 contains `title`, `description`, `coverageStart` and `coverageEnd` (Unix seconds),
 and `releaseEvidence`: an array of `{repository, commit, deployedAt, summary}`.
 Use full Git commit hashes and verified deployment times inside the completed
@@ -5241,9 +5081,7 @@ the old reservation. It normally fails as the audit layer's
 `CLI_ADMIN_IDEMPOTENCY_KEY_MISMATCH` (different target), with
 `CLI_ADMIN_DRAFT_KEY_REUSED` as the draft-table backstop. All three mean the
 same thing: embed the run or date in any caller-supplied draft key and retry
-with a fresh one. The agent's own `subject effort set` or
-`creator set-made-by-poster` between draft and post changes the context
-revision, so order those mutations before drafting.
+with a fresh one. Changing creator attribution between draft and post changes the context revision. Set it before drafting.
 
 ## Audit, sockets, and deployment
 

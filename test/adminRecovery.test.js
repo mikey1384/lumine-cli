@@ -320,7 +320,7 @@ test("fetched data, read acknowledgments, effort mutations and browser duties re
     reading: [reading],
     duties: [
       {
-        id: "effort-levels",
+        id: "recommendation-notes",
         status: "completed",
         evidence: [reference(dir, "run.json")],
       },
@@ -338,9 +338,10 @@ test("fetched data, read acknowledgments, effort mutations and browser duties re
   fs.writeFileSync(path.join(dir, "input.json"), '{"rows":[2]}');
   assert.equal(summarizeDailyProgress(dir, state, evidence).reading.read, 0);
   const regathered = createDailyReviewState(dir, { steps: [{ ok: true, file: "input.json" }], botOutput: { complete: false } },
-    { ...state, scope: "full", requiredDuties: [...state.requiredDuties, "carryover-70"] });
+    { ...state, scope: "full", requiredDuties: [...state.requiredDuties, "effort-levels", "carryover-70"] });
   assert.equal(regathered.scope, "full");
   assert.ok(regathered.requiredDuties.includes("carryover-70"));
+  assert.ok(!regathered.requiredDuties.includes("effort-levels"));
   assert.equal(summarizeDailyProgress(dir, regathered, evidence).complete, false);
 });
 
