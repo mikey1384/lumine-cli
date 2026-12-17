@@ -7,7 +7,11 @@ import test from "node:test";
 import {
   BUILD_VENDOR_THREE_ADDONS_IMPORT_PREFIX,
   BUILD_VENDOR_THREE_MODULE_IMPORT,
+  BUILD_VENDOR_TWINKLE_ENGINE_IMPORT,
+  BUILD_VENDOR_TWINKLE_WORLD_ATLAS_IMPORT,
+  BUILD_VENDOR_TWINKLE_WORLD_ATLAS_STYLESHEET,
   LUMINE_THREE_VENDOR_GUIDANCE,
+  LUMINE_TWINKLE_ENGINE_VENDOR_GUIDANCE,
 } from "../lib/constants.js";
 import { buildRuntimeAssetsProbeHtml } from "../lib/doctor.js";
 import { writeAgentInstructions } from "../lib/workspace.js";
@@ -57,14 +61,18 @@ test("generated external-agent guides advertise the supported Three.js surface c
       assert.match(guide, /never mix the legacy core with current addons/);
       assert.match(guide, /caps render pixel ratio around 1-1\.25/);
       assert.match(guide, /Size both WebGLRenderer and EffectComposer/);
+      assert.match(guide, new RegExp(escapeRegExp(BUILD_VENDOR_TWINKLE_ENGINE_IMPORT)));
+      assert.match(guide, new RegExp(escapeRegExp(BUILD_VENDOR_TWINKLE_WORLD_ATLAS_IMPORT)));
+      assert.match(guide, new RegExp(escapeRegExp(BUILD_VENDOR_TWINKLE_WORLD_ATLAS_STYLESHEET)));
     }
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
 
-test("the reusable Three.js guidance stays bounded", () => {
+test("the reusable Three.js and Twinkle Engine guidance stay bounded", () => {
   assert.ok(LUMINE_THREE_VENDOR_GUIDANCE.length < 2_500);
+  assert.ok(LUMINE_TWINKLE_ENGINE_VENDOR_GUIDANCE.length < 2_500);
 });
 
 test("the runtime-asset doctor uses the same addon prefix as the agent guide", () => {
