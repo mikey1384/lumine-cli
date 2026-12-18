@@ -46,7 +46,7 @@ Exact syntax, flags, refusals and output fields are in the linked section. Write
 | Escalate to Mikey | `escalation list\|set` | [Escalation to Mikey](#escalation-to-mikey) |
 | Check a member's identity or alts (audited) | `identity inspect <user>`, `identity network`, `economy trace` | [Audited identity inspection](#audited-identity-inspection), [Audited private investigations](#audited-private-investigations) |
 | Restrict an AI bucket | `ai-bucket restrict --bucket-id <n> --mode … --dry-run` | [Restricted buckets](#restricted-buckets-inspect-rules-and-restrictions) |
-| Tradable AI battery: inspect, hold, reverse a transfer | `battery inspect --user <id>`, `battery hold\|unhold <userId> --reason "…" [--confirm]`, `battery reverse --transfer <id>[,…] --reason "…" [--confirm]` | [Tradable AI battery](#tradable-ai-battery-inspect-hold-reverse-mikey-only-added-2026-11-17) |
+| Tradable AI battery: inspect, hold, reverse a transfer | `battery inspect --user <id>`, `battery hold <userId> --reason "…" [--days <1-365>] [--member-reason "…"] [--confirm]`, `battery unhold <userId> --reason "…" [--confirm]`, `battery reverse --transfer <id>[,…] --reason "…" [--confirm]` | [Tradable AI battery](#tradable-ai-battery-inspect-hold-reverse-mikey-only-added-2026-11-17) |
 | Review bot conduct / API runtime logs | `bot-output`, `runtime-logs start\|read\|finish\|resume\|abandon` | [Bot conduct review](#bot-conduct-review-standing-duty-every-full-daily-review), [API runtime-log review](#api-runtime-log-review-same-phase-every-full-daily-review) |
 | Costs: AI, Energy, AWS, spending | `ai-costs monthly\|day`, `energy-budget`, `media-costs monthly`, `spending --from … --to …` | [Application AI calendar-month cost](#application-ai-calendar-month-cost-standing-duty-every-full-daily-review), [AI Energy budget health](#ai-energy-budget-health-standing-duty-every-full-daily-review) |
 | Turn JEV images off (no deploy) | `jev-images switch --area all --mode off` | [JEV images](#jev-images-standing-duty-every-full-daily-review-added-2026-11-01) |
@@ -342,8 +342,11 @@ action.
 # One account's battery today and its recent movements (read-only).
 lumine admin battery inspect --user 1234 [--days 3] [--json]
 # Stop (or allow again) battery in or out of one account.
-lumine admin battery hold 1234 --reason "feeder pattern under review"
-lumine admin battery hold 1234 --reason "feeder pattern under review" --confirm
+# Optional --days <1-365> sets an auto-releasing timer (users.banned.batteryUntil);
+# optional --member-reason <text> stores a plain-language reason shown ONLY to the held member
+# (never put internal bucket IDs, device hashes, or transfer IDs in --member-reason).
+lumine admin battery hold 1234 --reason "feeder pattern under review" --days 7 --member-reason "Battery sharing is paused for 7 days after unusual transfer activity."
+lumine admin battery hold 1234 --reason "feeder pattern under review" --days 7 --member-reason "Battery sharing is paused for 7 days after unusual transfer activity." --confirm
 lumine admin battery unhold 1234 --reason "reviewed: siblings" --confirm
 # Void what the recipient has not spent yet (same site day only).
 lumine admin battery reverse --transfer 88,89 --reason "alt funnel" [--confirm]

@@ -21,12 +21,105 @@ test("battery hold and unhold are dry runs until --confirm and need a reason", (
   assert.equal(preview.name, "battery.hold.preview");
   assert.deepEqual(preview.body, { userId: 42, reason: "feeder under review", dryRun: true });
   assert.equal(preview.mutates, false);
+  const timed = op(
+    "battery",
+    "hold",
+    "42",
+    "--days",
+    "7",
+    "--member-reason",
+    "Battery sharing is paused for 7 days.",
+    "--reason",
+    "internal bucket #9 review",
+    "--confirm"
+  );
+  assert.equal(timed.name, "battery.hold");
+  assert.equal(timed.mutates, true);
+  assert.deepEqual(timed.body, {
+    userId: 42,
+    reason: "internal bucket #9 review",
+    dryRun: false,
+    days: 7,
+    memberReason: "Battery sharing is paused for 7 days."
+  });
+  assert.throws(
+    () => op("battery", "hold", "42", "--days", "0", "--reason", "x"),
+    /--days must be a positive whole number/
+  );
+  assert.throws(
+    () => op("battery", "hold", "42", "--days=", "--reason", "x"),
+    /--days must be a positive whole number/
+  );
+  assert.throws(
+    () => op("battery", "unhold", "42", "--days=", "--reason", "x"),
+    /--days and --member-reason apply to hold, not unhold/
+  );
+  assert.throws(
+    () => op("battery", "inspect", "--user", "42", "--days="),
+    /--days must be a positive whole number/
+  );
+  assert.throws(
+    () => op("battery", "hold", "42", "--days", "400", "--reason", "x"),
+    /--days must be a whole number from 1 to 365/
+  );
+  assert.throws(
+    () => op("battery", "hold", "42", "--member-reason", "x".repeat(281), "--reason", "x"),
+    /--member-reason must be 280 characters or fewer/
+  );
+  assert.throws(
+    () => op("battery", "unhold", "42", "--days", "7", "--reason", "x"),
+    /--days and --member-reason apply to hold, not unhold/
+  );
   const confirmed = op("battery", "unhold", "42", "--reason", "siblings", "--confirm");
   assert.equal(confirmed.name, "battery.unhold");
   assert.equal(confirmed.path, "/cli/admin/battery/unhold");
   assert.equal(confirmed.body.dryRun, false);
   assert.equal(confirmed.mutates, true);
   assert.throws(() => op("battery", "hold", "42"), /--reason is required/);
+
+  const holdLines = formatBatteryResult({
+    operation: timed,
+    data: {
+      userId: 42,
+      username: "minji",
+      held: true,
+      changed: true,
+      dryRun: false,
+      hold: {
+        active: true,
+        until: 1798200000,
+        durationDays: 7,
+        remainingSeconds: 604800,
+        reason: "Battery sharing is paused for 7 days."
+      }
+    }
+  }).join("\n");
+  assert.match(holdLines, /Held battery for minji \(42\) \(7-day pause, auto-releases 2026-12-25T/);
+  assert.match(holdLines, /Member-facing reason: Battery sharing is paused for 7 days\./);
+
+  const inspectHeldLines = formatBatteryResult({
+    operation: op("battery", "inspect", "--user", "42"),
+    data: {
+      fullBatteryUnits: 1200000,
+      user: {
+        id: 42,
+        username: "minji",
+        verified: true,
+        batteryHold: true,
+        batteryHoldDetails: {
+          active: true,
+          until: 1798200000,
+          durationDays: 7,
+          remainingSeconds: 604800,
+          reason: "Battery sharing is paused for 7 days."
+        }
+      },
+      pools: [],
+      transfers: []
+    }
+  }).join("\n");
+  assert.match(inspectHeldLines, /BATTERY HOLD \(7d, until 2026-12-25T/);
+  assert.match(inspectHeldLines, /member-facing hold reason: Battery sharing is paused for 7 days\./);
 });
 
 test("battery reverse takes transfer ids and reports that the sender gets nothing back", () => {
