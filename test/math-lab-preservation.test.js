@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { serializeMathLabSets } from "../lib/math-lab-build-sheet.js";
+import { serializeMathLabSets, verifyRefillPlaygrounds } from "../lib/math-lab-build-sheet.js";
 import {
   LEVELS,
   verifyApprovedPrefix,
@@ -60,6 +60,26 @@ test("refills preserve all grades and accept only new trailing questions", () =>
     ).added,
     1,
   );
+});
+test("refills require prebuilt playgrounds for every new puzzle and variant while preserving historic guides", () => {
+  const { sheet, response } = fixture();
+  const grade = sheet.rules["e3-daily"];
+  const check = () => verifyRefillPlaygrounds(sheet, verifyApprovedPrefix(sheet, response));
+  check();
+  const q = { prompt: "New", answer: 4, hint: "Pair up", guide: { idea: "Pairs", explanation: "Count the pairs." } };
+  grade.sets.push({ key: "e3-02", questions: [q] });
+  assert.throws(check, /e3-02.*interactiveLab/);
+  q.guide.interactiveLab = { title: "Pairs", html: "<button>Pair</button>" };
+  check();
+  const variant = structuredClone(q);
+  grade.sets.push({ key: "e3-03", variantOf: "e3-01", questions: [variant] });
+  variant.guide.interactiveLab.html = " ";
+  assert.throws(check, /e3-03.*interactiveLab/);
+  variant.guide.interactiveLab.html = "<button>Group</button>";
+  variant.guide.steps = [];
+  assert.throws(check, /legacy/);
+  delete variant.guide.steps;
+  check();
 });
 test("stale grades, reordered questions, answer and guide changes all fail", () => {
   for (const edit of [

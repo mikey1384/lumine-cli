@@ -15,7 +15,7 @@ function fixture(t) {
 const page = (items = [], nextCursor = null) => ({ filter: "pending", items, nextCursor });
 const read = (dir, file) => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
 
-function runner(reviewPage) {
+function runner(reviewPage, suggestions = () => ({ channelId: 106, checkpoint: 1, through: 1, nextAfter: null, messages: [] }), inbox = () => ({ items: [], truncated: false })) {
   const calls = [];
   return {
     calls,
@@ -23,6 +23,7 @@ function runner(reviewPage) {
       calls.push(args);
       assert.equal(retryRead, true);
       const data = args[0] === "review" ? reviewPage(args)
+        : args[0] === "website-suggestions" ? args[1] === "inbox" ? inbox() : suggestions(args)
         : args[0] === "bot-output" ? { chatMessages: [], comments: [], pagination: { exhausted: true } }
         : args[0] === "arena" && args[1] === "paper-queue" ? { demandBasis: "waiting-published-papers-v1", entries: [], nextCursor: null }
         : args[0] === "arena" && args[1] === "today-queue" ? { members: [], nextCursor: null }
@@ -191,6 +192,21 @@ test("unconfirmed review reads retry once; review mutations never auto-retry", (
   }
 });
 
+test("an unavailable spending receipt stays incomplete until a fresh read succeeds", async t => {
+  const dir = fixture(t);
+  const first = runner(() => page());
+  const base = first.run;
+  first.run = (args, options) => args[0] === "spending"
+    ? { ok: false, attempts: 1, json: { status: "partial", data: { spending: { complete: false } } } }
+    : base(args, options);
+  const result = await dailyRunGather({ adminOutputDir: dir }, first);
+  assert.ok(result.data.failed.includes("spending"));
+  const second = runner(() => page());
+  const resumed = await dailyRunGather({ adminOutputDir: dir, adminResume: true }, second);
+  assert.ok(second.calls.some(args => args[0] === "spending"));
+  assert.ok(!resumed.data.failed.includes("spending"));
+});
+
 test("priority collection defers evidence honestly; resume reuses verified receipts without acknowledging reading", async (t) => {
   const dir = fixture(t);
   const first = runner(() => page());
@@ -198,6 +214,7 @@ test("priority collection defers evidence honestly; resume reuses verified recei
   assert.equal(result.status, "deferred");
   assert.equal(result.data.failed.length, 0);
   assert.ok(result.data.deferred.some(s => s.name === "bot-output-page-1"));
+  assert.ok(!first.calls.some(args => args[0] === "spending"));
   assert.ok(!first.calls.some(args => args[0] === "bot-output"));
   assert.ok(!first.calls.some(args => args[0] === "jev-routing"));
   assert.ok(first.calls.some(args => args[0] === "arena" && args[1] === "today-queue"));
@@ -206,6 +223,8 @@ test("priority collection defers evidence honestly; resume reuses verified recei
   const resumed = await dailyRunGather({ adminOutputDir: dir, adminPhase: "evidence", adminResume: true }, second);
   assert.equal(resumed.status, "success");
   assert.ok(!second.calls.some(args => args[0] === "energy-budget"));
+  assert.deepEqual(second.calls.filter(args => args[0] === "spending"), [["spending"]]);
+  assert.ok(read(dir, "review-state.json").sources.some(s => s.file === "spending.json" && s.fetched));
   assert.ok(second.calls.some(args => args[0] === "bot-output"));
   assert.ok(second.calls.some(args => args[0] === "jev-routing"));
   assert.equal(resumed.data.collection.id, result.data.collection.id);
@@ -504,4 +523,101 @@ test("gather collects app-host traffic summary and treats failures as unavailabl
   assert.equal(okRes.data.appHostTraffic.visits7d, 0);
   const okMd = fs.readFileSync(path.join(okDir, "app-host-traffic-summary.md"), "utf8");
   assert.match(okMd, /^## Custom domains & hosted apps/);
+});
+
+test("gather follows an empty suggestions page, saving only private feedback without acknowledgment", async t => {
+  const dir = fixture(t);
+  const message = { id: 8, author: { id: 5, username: "Reader" }, text: "Private fixture feedback", createdAt: 100, replyTo: null };
+  const window = { channelId: 106, checkpoint: 0, through: 9 };
+  const stub = runner(() => page(), args => args.includes("--after")
+    ? { ...window, nextAfter: null, messages: [message] }
+    : { ...window, nextAfter: 7, initialSince: 90, messages: [] });
+  const result = await dailyRunGather({ adminOutputDir: dir }, stub);
+  assert.equal(result.ok, true);
+  assert.deepEqual(stub.calls.filter(args => args[0] === "website-suggestions"), [
+    ["website-suggestions", "list", "--limit", "50"],
+    ["website-suggestions", "list", "--limit", "50", "--after", "7", "--through", "9"],
+    ["website-suggestions", "inbox"],
+  ]);
+  const file = "website-suggestions.json";
+  assert.deepEqual(result.data.websiteSuggestions, {
+    ...window, initialSince: 90, complete: true, pages: 2, messageCount: 1, readFile: path.join(dir, file),
+  });
+  assert.deepEqual(read(dir, file).messages, [message]);
+  assert.equal(fs.statSync(path.join(dir, file)).mode & 0o777, 0o600);
+  for (const other of ["bot-chats.txt", "gather.json", "review-state.json"])
+    assert.equal(fs.readFileSync(path.join(dir, other), "utf8").includes(message.text), false);
+  const sources = read(dir, "review-state.json").sources.filter(source => source.file.startsWith("website-suggestions"));
+  assert.equal(sources.length, 1);
+  assert.ok(sources[0].fetched && !sources[0].read);
+});
+
+test("a missing suggestions endpoint, changed checkpoint or stuck cursor never certifies empty coverage", async t => {
+  const dir = fixture(t);
+  const start = { channelId: 106, checkpoint: 1, through: 9, nextAfter: 7, messages: [] };
+  await dailyRunGather({ adminOutputDir: dir }, runner(() => page()));
+  for (const last of [new Error("CLI_ADMIN_UNAVAILABLE"), { ...start, checkpoint: 2, nextAfter: null }, start]) {
+    const stub = runner(() => page(), args => args.includes("--after") ? last : start);
+    const result = await dailyRunGather({ adminOutputDir: dir }, stub);
+    assert.equal(result.ok, true);
+    assert.equal(result.data.websiteSuggestions.complete, false);
+    assert.equal(result.data.websiteSuggestions.readFile, null);
+    assert.equal(read(dir, "website-suggestions.json").complete, false);
+    assert.ok(result.data.collection.warnings.some(w => w.includes("Website suggestions unavailable")));
+    assert.ok(!read(dir, "review-state.json").sources.some(s => s.file === "website-suggestions.json"));
+  }
+});
+
+test("a priority gather retires the previous suggestions file until an evidence resume", async t => {
+  const dir = fixture(t);
+  await dailyRunGather({ adminOutputDir: dir }, runner(() => page()));
+  const stub = runner(() => page());
+  const result = await dailyRunGather({ adminOutputDir: dir, adminPhase: "priority" }, stub);
+  assert.equal(result.data.websiteSuggestions.deferred, true);
+  assert.equal(result.data.websiteSuggestionInbox.deferred, true);
+  assert.equal(read(dir, "website-suggestions.json").complete, false);
+  assert.ok(!stub.calls.some(args => args[0] === "website-suggestions"));
+  const resumed = await dailyRunGather({ adminOutputDir: dir, adminPhase: "evidence", adminResume: true }, stub);
+  assert.equal(resumed.data.websiteSuggestions.complete, true);
+  assert.equal(resumed.data.websiteSuggestionInbox.complete, true);
+  assert.equal(read(dir, "website-suggestions.json").complete, true);
+});
+
+test("a failed website window restarts at page one and reports remaining feedback", async t => {
+  const dir = fixture(t);
+  const start = { channelId: 106, checkpoint: 1, through: 9, nextAfter: 7, messages: [] };
+  const failed = runner(() => page(), args => args.includes("--after")
+    ? new Error("CLI_ADMIN_SUGGESTIONS_UNAVAILABLE") : start);
+  await dailyRunGather({ adminOutputDir: dir }, failed);
+  const stub = runner(() => page(), () => ({ ...start, checkpoint: 8, nextAfter: null, backlog: true }));
+  const resumed = await dailyRunGather({ adminOutputDir: dir, adminResume: true }, stub);
+  assert.deepEqual(stub.calls.filter(args => args[0] === "website-suggestions"),
+    [["website-suggestions", "list", "--limit", "50"]]);
+  assert.equal(resumed.data.steps.find(step => step.name === "website-suggestion-inbox").reused, true);
+  assert.equal(resumed.data.websiteSuggestions.checkpoint, 8);
+  assert.equal(resumed.data.websiteSuggestions.backlog, true);
+  assert.ok(resumed.data.collection.warnings.some(w => w.includes("More website suggestions")));
+});
+
+test("private replies stay separate from the suggestion window and never imply complete coverage on partial or failed reads", async t => {
+  const dir = fixture(t);
+  const row = { messageId: 42, sequence: 2, kind: "answer", createdAt: 123 };
+  const collect = value => dailyRunGather({ adminOutputDir: dir }, runner(() => page(), undefined, () => value));
+  const file = "website-suggestion-inbox.json";
+  const result = await collect({ items: [row], truncated: true });
+  assert.equal(result.data.websiteSuggestionInbox.complete, false);
+  assert.equal(result.data.websiteSuggestionInbox.truncated, true);
+  assert.deepEqual(read(dir, file).items, [row]);
+  assert.equal(fs.statSync(path.join(dir, file)).mode & 0o777, 0o600);
+  assert.ok(read(dir, "review-state.json").sources.some(s => s.file === file && s.fetched && !s.read));
+  for (const invalid of [{ items: [null], truncated: false }, new Error("CLI_ADMIN_UNAVAILABLE")]) {
+    const next = await collect(invalid);
+    assert.equal(next.ok, true);
+    assert.equal(next.data.websiteSuggestions.complete, true);
+    assert.equal(next.data.websiteSuggestionInbox.readFile, null);
+    assert.equal(read(dir, file).items, undefined);
+    assert.ok(next.data.collection.warnings.some(w => w.includes("inbox unavailable")));
+    assert.ok(!read(dir, "review-state.json").sources.some(s => s.file === file));
+  }
+  assert.throws(() => runAdmin(["website-suggestions", "work", "7", "--", "example"]), /operator/);
 });
