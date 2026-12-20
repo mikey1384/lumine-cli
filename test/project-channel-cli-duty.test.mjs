@@ -3,11 +3,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { EXCLUDED_UPLOAD_DIRS } from "../lib/constants.js";
-import { parseArgs, resolveBuildForSave } from "../lib/commands.js";
-import { saveProjectFiles } from "../lib/api.js";
+import { launch, parseArgs, resolveBuildForSave } from "../lib/commands.js";
+import { publishBuild, saveProjectFiles } from "../lib/api.js";
 import {
   ACTIVE_TASK_DIR,
   ACTIVE_TASK_FILE,
+  CHANNEL_HELP,
   assertNoClientSideSecret,
   clearActiveTaskState,
   failCliChannelTask,
@@ -558,5 +559,156 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
   } finally {
     globalThis.fetch = originalFetch;
     await fs.rm(scratchBase, { recursive: true, force: true });
+  }
+});
+
+test("publishBuild and launch forward CLI task lease headers (--task and auto-read active-task.json)", async () => {
+  assert.match(CHANNEL_HELP, /lumine save --task <taskId> \[--publish\]/);
+  assert.match(CHANNEL_HELP, /lumine launch --task <taskId>/);
+
+  const publishScratch =
+    "/Users/mikey/Developer/twinkle/work/feat-20261220-lumine-publish/cli-test-scratch";
+  const dir = path.join(publishScratch, "workspace-launch");
+  await fs.rm(publishScratch, { recursive: true, force: true });
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(
+    path.join(dir, ".lumine-project.json"),
+    JSON.stringify({ buildId: 42, apiUrl: "https://api.example.test" }),
+    "utf8",
+  );
+  await writeActiveTaskState(dir, {
+    taskId: 509,
+    buildId: 42,
+    channelId: 900,
+    leaseToken: "lease-token-509",
+    agentLabel: "Antigravity",
+  });
+
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const parsed = new URL(String(url));
+    const headers = Object.fromEntries(
+      Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)]),
+    );
+    const body = init.body ? JSON.parse(String(init.body)) : null;
+    requests.push({
+      method: init.method || "GET",
+      pathname: parsed.pathname,
+      search: parsed.search,
+      headers,
+      body,
+    });
+
+    if (parsed.pathname === "/cli/build/42/launch-check") {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          launchOk: true,
+          build: { id: 42, isPublic: true, publishedArtifactVersionId: 391 },
+          checks: {
+            canonicalBuild: { ok: true },
+            publishPermission: { ok: true, canPublish: true },
+            projectFiles: { ok: true, fileCount: 1, hasIndex: true },
+            conflictMarkers: { ok: true, paths: [] },
+            toolchain: { ok: true, count: 0, diagnostics: [] },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (parsed.pathname === "/build/42/publish") {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          build: {
+            id: 42,
+            isPublic: true,
+            publishedArtifactVersionId: 391,
+            releaseStatus: { state: "live", publishedArtifactVersionId: 391 },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (
+      parsed.pathname === "/app/42" ||
+      parsed.pathname === "/build/preview/build/42/version/391"
+    ) {
+      return new Response("<html>ok</html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }
+    return new Response(JSON.stringify({ error: "not mocked" }), {
+      status: 404,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  try {
+    // 1. Direct publishBuild with cliTaskId & cliTaskLeaseToken (used by lumine save --task --publish)
+    const pubRes = await publishBuild({
+      options: { apiUrl: "https://api.example.test", timeoutMs: 5000 },
+      buildId: 42,
+      auth: { token: "tok-1" },
+      cliTaskId: 509,
+      cliTaskLeaseToken: "lease-token-509",
+    });
+    assert.equal(pubRes.skipped, false);
+    assert.equal(pubRes.build?.publishedArtifactVersionId, 391);
+    const directPubReq = requests.find((r) => r.pathname === "/build/42/publish");
+    assert.equal(directPubReq.headers["x-lumine-task-id"], "509");
+    assert.equal(directPubReq.headers["x-lumine-task-lease"], "lease-token-509");
+    assert.equal(directPubReq.body.cliTaskId, 509);
+    assert.equal(directPubReq.body.cliTaskLeaseToken, "lease-token-509");
+
+    // 2. lumine launch WITHOUT explicit --task auto-reads matching .lumine/active-task.json!
+    requests.length = 0;
+    const prevExitCode = process.exitCode;
+    process.exitCode = 0;
+    await launch({
+      apiUrl: "https://api.example.test",
+      siteUrl: "https://www.example.test",
+      authToken: "tok-1",
+      dir,
+      target: "42",
+      timeoutMs: 5000,
+    });
+    assert.equal(process.exitCode, 0);
+    process.exitCode = prevExitCode;
+
+    const launchCheckReq = requests.find(
+      (r) => r.pathname === "/cli/build/42/launch-check",
+    );
+    assert.ok(launchCheckReq, "launch must call launch-check");
+    assert.equal(launchCheckReq.headers["x-lumine-task-id"], "509");
+    assert.equal(launchCheckReq.headers["x-lumine-task-lease"], "lease-token-509");
+    assert.equal(launchCheckReq.search, "?taskId=509");
+
+    const launchPubReq = requests.find((r) => r.pathname === "/build/42/publish");
+    assert.ok(launchPubReq, "launch must call /publish");
+    assert.equal(launchPubReq.headers["x-lumine-task-id"], "509");
+    assert.equal(launchPubReq.headers["x-lumine-task-lease"], "lease-token-509");
+
+    // 3. lumine launch WITH explicit --task 509 --lease-token override
+    requests.length = 0;
+    await launch({
+      apiUrl: "https://api.example.test",
+      siteUrl: "https://www.example.test",
+      authToken: "tok-1",
+      dir,
+      target: "42",
+      task: "509",
+      leaseToken: "explicit-lease-override",
+      timeoutMs: 5000,
+    });
+    const explicitPubReq = requests.find(
+      (r) => r.pathname === "/build/42/publish",
+    );
+    assert.equal(explicitPubReq.headers["x-lumine-task-lease"], "explicit-lease-override");
+  } finally {
+    globalThis.fetch = originalFetch;
+    await fs.rm(publishScratch, { recursive: true, force: true });
   }
 });
