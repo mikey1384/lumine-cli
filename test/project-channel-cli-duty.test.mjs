@@ -497,7 +497,7 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
     assert.equal(heartbeat.body.autoClaim, false);
     assert.ok(requests.some(r => r.url.endsWith("tasks?buildId=42&agentId=7")));
     assert.ok(!requests.some(r => r.url.endsWith("/claim")));
-    for (const [flags, auto] of [[[], false], [["--exec", "handler"], true], [["--exec", "handler", "--once"], false]]) {
+    for (const [flags, auto] of [[[], false], [["--codex"], true], [["--codex", "--once"], false], [["--exec", "handler"], true], [["--exec", "handler", "--once"], false]]) {
       const args = parseArgs(["channel", "watch", "42", "--agent-id", "7", ...flags]);
       assert.equal(args.agentId, 7);
       await sendCliWatcherHeartbeat({

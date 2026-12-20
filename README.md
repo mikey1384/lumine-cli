@@ -26,6 +26,28 @@ npx @stage5/lumine@latest save --publish
 npx @stage5/lumine@latest launch https://www.twin-kle.com/app/123
 ```
 
+### Connect Codex to Team Chat
+
+Use **Copy setup prompt** in the project’s helper menu. Paste it into your
+signed-in Codex CLI on your computer. For manual setup, use a dedicated
+directory and replace the example project and assignment numbers below.
+
+```bash
+lumine channel watch 42 --agent-id 7 --codex
+```
+
+While this runs, Codex handles queued and new Ask Lumine requests from the
+project owner using your Codex account. It can reply in Team Chat, update
+the saved draft, and publish an unchanged draft when the owner directly
+asks to publish it and the project passes its launch checks. Forwarded
+teammate feedback can inform draft changes and replies only. Codex receives
+the relevant request, conversation and selected file excerpts. Lumine keeps
+the task lease private and applies edits against the saved snapshot.
+
+Press Ctrl+C to disconnect. Omitting `--codex` starts a manual listener
+that only lists requests. The advanced `--exec` option runs a custom local
+handler that you supply and trust.
+
 Run `lumine` with no subcommand for the easiest flow: sign in when needed,
 choose one of your owned or team projects, and pull the saved project files into
 a local folder.
