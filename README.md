@@ -44,6 +44,14 @@ teammate feedback can inform draft changes and replies only. Codex receives
 the relevant request, conversation and selected file excerpts. Lumine keeps
 the task lease private and applies edits against the saved snapshot.
 
+Add `--notify-codex` to opt into private alerts. A desktop notification
+signals pickup. A single status report queues in the originating Codex
+thread on completion or failure, which can use a Codex turn. Reports contain
+numeric IDs and the outcome only. Keep `CODEX_THREAD_ID` from the originating
+session when detaching, or pass its exact UUID with `--codex-thread` on
+restart. If the thread or queue is unavailable, check desktop alerts or
+the watcher terminal. The CLI never resumes an inactive thread for alerts.
+
 Press Ctrl+C to disconnect. Omitting `--codex` starts a manual listener
 that only lists requests. The advanced `--exec` option runs a custom local
 handler that you supply and trust.

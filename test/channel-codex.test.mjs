@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
+import { LUMINE_TWINKLE_ENGINE_VENDOR_GUIDANCE } from "../lib/platformRules.generated.js";
 import { SourceWindow } from "../lib/channel-source.js";
 import { plan, isOwnerTask, directOwnerRequest, editDraft } from "../lib/channel-codex.js";
 
@@ -82,5 +83,57 @@ test("revises missing anchors against original source and rejects follow-up publ
     await assert.rejects(simulate(JSON.stringify({action:"reply", reply:"Done!", edits:[]})), /No corrected edit/);
   } finally {
     await fs.rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("only an immediate owner request may publish, even if a queued model chooses publication", async () => {
+  const cwd = await fs.mkdtemp(".runner-test-");
+  try {
+    const args = {
+      cwd, files: new Map([["/index.html", "new draft"]]),
+      direct: "Publish this draft.", stopped: () => false, trace: () => {},
+      execute: async () => JSON.stringify({action:"publish", edits:[]})
+    };
+    for (const immediate of [task, {...task, canPublish:true}]) {
+      assert.equal((await plan({...args, task:immediate})).action, "publish");
+    }
+    const waiting = {...task, canPublish:false};
+    await assert.rejects(plan({...args, task:waiting}), /Unexpected publication/);
+    const reply = await plan({...args, task:waiting, execute:async ({input}) => {
+      assert.match(input,/draft-only/);
+      assert.ok(input.includes(LUMINE_TWINKLE_ENGINE_VENDOR_GUIDANCE));
+      return JSON.stringify({action:"reply", reply:"Review first.", edits:[]});
+    }});
+    assert.equal(reply.action, "reply");
+  } finally {
+    await fs.rm(cwd,{recursive:true,force:true});
+  }
+});
+
+test("owner previews use the saved draft, never new files or publication, and reject unsafe steps", async () => {
+  const cwd = await fs.mkdtemp(".runner-test-");
+  try {
+    let saved = false;
+    const run = (decisions, direct = "Show me the win screen") => plan({
+      cwd, files: new Map([["/index.html", "<button>Go</button><p hidden>You won</p>"]]),
+      task, direct, teamPreviewRules: { kinds:["playable","overview","feature"], steps:["click","expect"] }, stopped: () => false, trace: () => {}, saveDraft: () => { saved = true; },
+      execute: async () => JSON.stringify({ edits: [], ...decisions.shift() })
+    });
+    const preview = await run([{action:"playable"}], "Send me a preview");
+    assert.deepEqual(preview.previewRequest, {kind:"playable"});
+    assert.equal((await run([{action:"overview"}])).previewRequest.kind, "overview");
+    const start = {action:"feature"};
+    const inspect = {action:"inspect",reads:[{path:"index.html",start:0}]};
+    const steps = [{type:"click",text:"Go"}, {type:"expect",text:"You won",state:"in_view"}];
+    const feature = await run([start, inspect, {action:"feature",steps}]);
+    assert.deepEqual(feature.previewRequest, {kind:"feature",actions:[steps[0], {...steps[1], state:"in_view"}]});
+    const unsafe = await run([start, inspect, {action:"feature",steps:[{type:"type",text:"private"},steps[1]]}]);
+    assert.equal(unsafe.previewRequest.actions, undefined);
+    await assert.rejects(run([start,{action:"edit"}]), /read-only/);
+    await assert.rejects(run([start,{action:"publish"}]), /read-only/);
+    await assert.rejects(run([{action:"playable"}], null), /Invalid preview/);
+    assert.equal(saved, false);
+  } finally {
+    await fs.rm(cwd,{recursive:true,force:true});
   }
 });
