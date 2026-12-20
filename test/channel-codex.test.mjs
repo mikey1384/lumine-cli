@@ -137,3 +137,68 @@ test("owner previews use the saved draft, never new files or publication, and re
     await fs.rm(cwd,{recursive:true,force:true});
   }
 });
+
+test("repeated reads converge to a decision with exact evidence and a separate repair turn", async t => {
+  const cwd = await fs.mkdtemp(".runner-inspect-");
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  const files = new Map([["/index.html", "first button and second button"]]);
+  const read = { action: "inspect", reads: [{ path: "/index.html", start: 0 }], reply: "Found both buttons" };
+  let calls = 0;
+  const saved = [];
+  const decision = await plan({
+    cwd, files, task, direct: "Change the second button", stopped: () => false, trace: () => {},
+    saveDraft: async draft => saved.push(draft.get("/index.html")),
+    execute: async ({ args, input }) => {
+      const view = JSON.parse(input.split("\n").at(-1));
+      const schema = JSON.parse(await fs.readFile(args.at(-2), "utf8"));
+      if (++calls <= 4) return JSON.stringify(read);
+      assert.equal(view.excerpts.length, 1);
+      assert.deepEqual(view.inspections.map(item => item.newCharacters), [30, 0, 0]);
+      assert.equal(view.remainingReads, 0);
+      assert.ok(!schema.properties.action.enum.includes("inspect"));
+      assert.ok(!schema.properties.action.enum.includes("publish"));
+      return JSON.stringify({ action: "edit", reply: "Changed button", edits: [
+        { path: "index.html", before: calls === 5 ? "button" : "second button", after: "third button" },
+      ] });
+    },
+  });
+  assert.equal(calls, 6);
+  assert.equal(decision.action, "edit");
+  assert.deepEqual(saved, ["first button and third button"]);
+});
+
+test("fresh searches hydrate exact matching evidence and unique reads still reserve a final answer", async t => {
+  const cwd = await fs.mkdtemp(".runner-inspect-");
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  const files = new Map(Array.from({ length: 20 }, (_, i) => ["/" + i + ".js", "text" + i]));
+  let calls = 0;
+  const result = await plan({
+    cwd, files, task, stopped: () => false, trace: () => {},
+    execute: async ({ args, input }) => {
+      calls++;
+      const view = JSON.parse(input.split("\n").at(-1));
+      if (calls === 1) return JSON.stringify({ action: "inspect", searches: ["text19"], reads: [] });
+      assert.ok(view.excerpts.some(e => e.path === "/19.js" && e.text === "text19"));
+      if (view.remainingReads) return JSON.stringify({ action: "inspect", reads: [{ path: calls + ".js", start: 0 }] });
+      const schema = JSON.parse(await fs.readFile(args.at(-2), "utf8"));
+      assert.ok(!schema.properties.action.enum.includes("inspect"));
+      return JSON.stringify({ action: "reply", edits: [], reply: "Found the relevant files." });
+    },
+  });
+  assert.equal(result.action, "reply");
+  assert.equal(calls, 10);
+});
+
+test("stalled feature previews keep the playable fallback and cannot edit", async t => {
+  const cwd = await fs.mkdtemp(".runner-inspect-");
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  let calls = 0;
+  const result = await plan({
+    cwd, task, direct: "Show me the goal", files: new Map([["/index.html", "go"]]),
+    stopped: () => false, trace: () => {}, teamPreviewRules: { kinds: ["feature"], steps: ["click"] },
+    execute: async () => JSON.stringify({ action: ++calls === 1 ? "feature" : "inspect", reads: [], edits: [] }),
+    saveDraft: assert.fail,
+  });
+  assert.deepEqual(result.previewRequest, { kind: "feature" });
+  assert.equal(calls, 3);
+});

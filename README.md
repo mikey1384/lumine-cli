@@ -44,6 +44,23 @@ teammate feedback can inform draft changes and replies only. Codex receives
 the relevant request, conversation and selected file excerpts. Lumine keeps
 the task lease private and applies edits against the saved snapshot.
 
+When the owner directly asks for new art with Codex ImageGen, the worker
+can generate one image with the signed-in ChatGPT account. This uses that
+account’s image allowance and project asset storage. It never falls back to
+paid Twinkle image generation. The worker uses an isolated Codex app-server
+turn with only the art description. A request for art alone saves an asset.
+If the owner also asks to use it, the worker edits the draft using the
+uploaded URL. Neither action publishes. Forwarded requests and quoted
+instructions cannot authorize generation.
+
+If a draft change stops after upload, use the saved image link in your
+next message and say where it should appear. On an unconfirmed upload,
+check the project assets first. The worker tries to keep a local copy under
+`.twinkle/` in its working directory and prints the filename on success.
+Reclaiming the same request can reuse its verified asset and never starts
+another generation. When file inspection stops making progress, Codex
+uses the code it found to finish or asks you for a specific screen or action.
+
 An owner can also ask Codex to check a teammate’s saved branch by name
 or number, even before a suggestion is sent. Branch review compares the
 changes with Main and replies in Team Chat. It cannot edit, merge, publish

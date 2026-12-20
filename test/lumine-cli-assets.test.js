@@ -74,7 +74,7 @@ test("CLI validates encodings and mirrors project limits locally", () => {
   );
   assert.match(
     cliSource,
-    /const canonicalBuild = await loadBuildMetadata\(\{ options, auth, buildId \}\);/,
+    /const canonicalBuild = await loadBuildMetadata\(\{\s*options,\s*auth,\s*buildId,\s*cliTaskId,\s*cliTaskLeaseToken,?\s*\}\);/,
   );
   assert.match(
     cliSource,
