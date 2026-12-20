@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { EXCLUDED_UPLOAD_DIRS } from "../lib/constants.js";
 import { launch, parseArgs, resolveBuildForSave } from "../lib/commands.js";
-import { publishBuild, saveProjectFiles } from "../lib/api.js";
+import { loadLumineCliVersionInfo, publishBuild, saveProjectFiles } from "../lib/api.js";
 import {
   sendCliWatcherHeartbeat,
   ACTIVE_TASK_DIR,
@@ -467,6 +467,8 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
     timeoutMs: 5000,
     json: true,
   };
+  baseOptions.lumineCli = await loadLumineCliVersionInfo({ options: baseOptions });
+  assert.ok(baseOptions.lumineCli.version);
   const resolveBuild = async (opts) => Number(opts.target || 42);
 
   try {
@@ -494,6 +496,7 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
     assert.equal(watchRes.tasks.length, 1);
     const heartbeat = requests.find((r) => r.url.endsWith("/heartbeat"));
     assert.equal(heartbeat.body.agentId, 7);
+    assert.equal(heartbeat.body.cliVersion, baseOptions.lumineCli.version);
     assert.equal(heartbeat.body.autoClaim, false);
     assert.ok(requests.some(r => r.url.endsWith("tasks?buildId=42&agentId=7")));
     assert.ok(!requests.some(r => r.url.endsWith("/claim")));
@@ -525,6 +528,8 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
       { ...baseOptions, positional: ["claim", "501"] },
       { resolveRequiredBuildIdOrSelected: resolveBuild },
     );
+    const claim = requests.find(r => r.url.endsWith("/501/claim"));
+    assert.equal(claim.body.cliVersion, baseOptions.lumineCli.version);
     const activeTask = await readActiveTaskState(dir);
     assert.equal(activeTask.leaseToken, "mock-lease-token-501");
 
