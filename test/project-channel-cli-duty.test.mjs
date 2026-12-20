@@ -6,6 +6,7 @@ import { EXCLUDED_UPLOAD_DIRS } from "../lib/constants.js";
 import { launch, parseArgs, resolveBuildForSave } from "../lib/commands.js";
 import { publishBuild, saveProjectFiles } from "../lib/api.js";
 import {
+  sendCliWatcherHeartbeat,
   ACTIVE_TASK_DIR,
   ACTIVE_TASK_FILE,
   CHANNEL_HELP,
@@ -22,8 +23,7 @@ import {
   writeActiveTaskState,
 } from "../lib/project-channel.js";
 
-const scratchBase =
-  "/Users/mikey/Developer/twinkle/work/feat-20261218-duty-lumine-cli/cli-test-scratch";
+const scratchBase = await fs.mkdtemp(path.resolve(".cli-duty-test-"));
 
 test("EXCLUDED_UPLOAD_DIRS excludes .lumine so active-task.json is never uploaded", () => {
   assert.equal(EXCLUDED_UPLOAD_DIRS.has(".lumine"), true);
@@ -486,12 +486,26 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
       {
         ...baseOptions,
         positional: ["watch", "42"],
-        agent: "Antigravity",
+        agentId: 7,
         once: true,
       },
       { resolveRequiredBuildIdOrSelected: resolveBuild },
     );
     assert.equal(watchRes.tasks.length, 1);
+    const heartbeat = requests.find((r) => r.url.endsWith("/heartbeat"));
+    assert.equal(heartbeat.body.agentId, 7);
+    assert.equal(heartbeat.body.autoClaim, false);
+    assert.ok(requests.some(r => r.url.endsWith("tasks?buildId=42&agentId=7")));
+    assert.ok(!requests.some(r => r.url.endsWith("/claim")));
+    for (const [flags, auto] of [[[], false], [["--exec", "handler"], true], [["--exec", "handler", "--once"], false]]) {
+      const args = parseArgs(["channel", "watch", "42", "--agent-id", "7", ...flags]);
+      assert.equal(args.agentId, 7);
+      await sendCliWatcherHeartbeat({
+        options: { ...args, ...baseOptions }, auth: { token: "mock" },
+        buildId: 42, agentId: args.agentId, watcherId: "watch-test",
+      });
+      assert.equal(requests.at(-1).body.autoClaim, auto);
+    }
     assert.ok(
       requests.some(
         (r) =>
