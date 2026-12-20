@@ -44,6 +44,11 @@ teammate feedback can inform draft changes and replies only. Codex receives
 the relevant request, conversation and selected file excerpts. Lumine keeps
 the task lease private and applies edits against the saved snapshot.
 
+An owner can also ask Codex to check a teammate’s saved branch by name
+or number, even before a suggestion is sent. Branch review compares the
+changes with Main and replies in Team Chat. It cannot edit, merge, publish
+or start a preview. If several branches match, specify the branch number.
+
 Add `--notify-codex` to opt into private alerts. A desktop notification
 signals pickup. A single status report queues in the originating Codex
 thread on completion or failure, which can use a Codex turn. Reports contain
