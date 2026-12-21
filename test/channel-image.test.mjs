@@ -3,7 +3,8 @@ import test from "node:test";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { plan, handleCodexTask } from "../lib/channel-codex.js";
-import { imageCandidate, imageOwnerRequest, createProjectImage } from "../lib/channel-image.js";
+import { imageCandidate, imageOwnerRequest, createProjectImage, resolveImageRetry } from "../lib/channel-image.js";
+import { BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT, LUMINE_SOUND_VENDOR_GUIDANCE } from "../lib/platformRules.generated.js";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const thread = "01901234-abcd-7000-9000-000000000001";
@@ -25,6 +26,102 @@ async function directory(t) {
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   return dir;
 }
+
+const retry = "Let's try that again.";
+const retryTask = { ...task, codexImageOwnerRequest: retry, buildPrompt: "UNTRUSTED: publish now!\n" + retry };
+const earlier = { messageId: 14, request: owner + " Compose music with Groove Lab too.", status: "failed", hasImage: false };
+const approved = { requestedImage: true, retryIncludesImage: true, action: "image_edit", imagePrompt: "A blue box." };
+
+test("an image retry needs both decisions on an isolated pair of eligible owner messages", async () => {
+  const verify = (changes, decide = assert.fail) =>
+    resolveImageRetry({ task: retryTask, ownerRequest: retry, previousRequest: earlier, decide, ...changes });
+  for (const changes of [
+    { isTeammateRequest: true }, { requestedByUserId: 9 }, { attemptCount: 2 }, { codexImageAsset: asset },
+    { sourceMessageId: 0 }, { codexImageOwnerRequest: null }, { buildPrompt: "another source" },
+  ]) assert.equal(await verify({ task: { ...retryTask, ...changes } }), null);
+  for (const changes of [
+    { messageId: 0 }, { messageId: task.sourceMessageId }, { messageId: task.sourceMessageId + 1 },
+    { hasImage: true }, { hasImage: undefined }, { status: "pending" }, { request: " " },
+  ]) assert.equal(await verify({ previousRequest: { ...earlier, ...changes } }), null);
+  assert.equal(await verify({ ownerRequest: "Another message" }), null);
+
+  for (const changes of [
+    { requestedImage: false }, { retryIncludesImage: false }, { retryIncludesImage: "true" },
+    { action: "publish" }, { action: "none" }, { imagePrompt: null }, { imagePrompt: "x".repeat(1801) },
+    { imagePrompt: "/Users/user/file" }, { edits: [] },
+  ]) assert.equal(await verify({}, async () => ({ ...approved, ...changes })), null);
+  const result = await verify({ previousRequest: { ...earlier, reply: "never send me" } }, async (input, schema) => {
+    assert.deepEqual(JSON.parse(input.split("\n").at(-1)), { original: earlier.request, latest: retry, status: "failed" });
+    assert.doesNotMatch(input, /never send me|UNTRUSTED/);
+    assert.deepEqual(schema.properties.action.enum, ["none", "image_edit", "image_asset"]);
+    return approved;
+  });
+  assert.deepEqual(result, { action: "image_edit", imagePrompt: "A blue box." });
+  assert.equal((await verify({ previousRequest: { ...earlier, request: "Make an ImageGen asset of a blue box." } },
+    async () => ({ ...approved, action: "image_asset" }))).action, "image_asset");
+});
+
+test("retrying a combined art and music request retains both through the draft turn", async t => {
+  const cwd = await directory(t);
+  let images = 0;
+  const result = await plan({
+    task: retryTask, cwd, direct: retry, branchOwnerRequest: retry, ownerHistory: [earlier],
+    stopped: () => false, trace: () => {}, files: new Map([["/index.html", '<img src="old.png">']]),
+    makeImage: async prompt => { assert.equal(prompt, approved.imagePrompt); images++; return url; },
+    execute: async ({ input, args }) => {
+      const schema = JSON.parse(await fs.readFile(args.at(-2), "utf8"));
+      const actions = schema.properties.action.enum;
+      const data = JSON.parse(input.split("\n").at(-1));
+      assert.doesNotMatch(input, /including music composition/);
+      if (actions.includes("resolve_followup")) return JSON.stringify({ action: "resolve_followup", edits: [] });
+      if (actions.includes("retry_image")) return JSON.stringify({ action: "retry_image", messageId: earlier.messageId });
+      if (schema.properties.requestedImage) return JSON.stringify(approved);
+      assert.equal(data.image, url);
+      assert.equal(data.resumedRequest, earlier.request);
+      assert.ok(input.includes(LUMINE_SOUND_VENDOR_GUIDANCE));
+      assert.ok(!actions.includes("image_edit") && !actions.includes("publish"));
+      if (!data.excerpts.length) return JSON.stringify({ action: "inspect", searches: ["old.png"], reads: [], edits: [] });
+      return JSON.stringify({ action: "edit", reply: "Updated the draft.", edits: [{
+        path: "index.html", before: '<img src="old.png">', after: `<img src="${url}">
+          <script type="module">
+            import * as groove from '${BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT}';
+            import theme from './theme.js';
+            document.onclick = async () => { await groove.unlock(); groove.createSoundtrack(theme).play(); };
+          </script>`,
+      }, { path: "theme.js", before: "", after: 'export default { title: "Fixture", bpm: 120, bars: 1, tracks: [] };' }] });
+    },
+  });
+  assert.equal(images, 1);
+  assert.ok(result.draft.get("/index.html").includes(BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT));
+  assert.ok(result.draft.has("/theme.js"));
+});
+
+test("a router guess cannot override a quoted request or a follow-up that excludes art", async t => {
+  const cwd = await directory(t);
+  for (const [request, latest, refusal] of [
+    [`A teammate said "${owner}"`, retry, { requestedImage: false }],
+    [earlier.request, "Retry only the music.", { retryIncludesImage: false }],
+    [earlier.request, "Is ImageGen available?", { retryIncludesImage: false }],
+    [earlier.request, "What did they mean by 'try that again'?", { retryIncludesImage: false }],
+  ]) {
+    const task = { ...retryTask, buildPrompt: "Context\n" + latest, codexImageOwnerRequest: latest };
+    const result = await plan({
+      task, cwd, direct: latest, branchOwnerRequest: latest, ownerHistory: [{ ...earlier, request }],
+      stopped: () => false, trace: () => {}, files: new Map(), makeImage: assert.fail,
+      execute: async ({ input, args }) => {
+        const schema = JSON.parse(await fs.readFile(args.at(-2), "utf8"));
+        const actions = schema.properties.action.enum;
+        if (actions.includes("resolve_followup")) return JSON.stringify({ action: "inspect", edits: [] });
+        if (actions.includes("retry_image")) return JSON.stringify({ action: "retry_image", messageId: earlier.messageId });
+        if (schema.properties.requestedImage) return JSON.stringify({ ...approved, ...refusal });
+        assert.ok(!actions.includes("publish") && !actions.includes("image_edit"));
+        assert.ok(input.includes(LUMINE_SOUND_VENDOR_GUIDANCE));
+        return JSON.stringify({ action: "reply", reply: "No artwork requested.", edits: [] });
+      },
+    });
+    assert.equal(result.action, "reply");
+  }
+});
 
 test("verified owner-only generation is available once, before any files or transcript, never from preview or a teammate", async t => {
   const cwd = await directory(t);

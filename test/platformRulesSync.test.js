@@ -5,7 +5,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { LUMINE_PLATFORM_RULES } from "../lib/platformRules.generated.js";
 import {
+  BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT,
   LUMINE_AGENT_INSTRUCTIONS,
+  LUMINE_SOUND_VENDOR_GUIDANCE,
   SDK_REFERENCE_FALLBACK,
 } from "../lib/constants.js";
 
@@ -25,6 +27,16 @@ test("the generated platform rules match the SDK manifest", (t) => {
     [platformRules.summary, "", ...lines].join("\n"),
     "lib/platformRules.generated.js is stale: run node twinkle-api/scripts/generate-build-sdk-index.mjs",
   );
+});
+
+test("the CLI carries the Groove Lab import, usage and complete song format from the SDK", t => {
+  if (!fs.existsSync(MANIFEST)) return t.skip("twinkle-api is not beside this package");
+  const { essentialSdk, notes } = JSON.parse(fs.readFileSync(MANIFEST, "utf8"));
+  const usage = essentialSdk.items.find(item => item.id === "sound").use;
+  const note = notes.find(line => line.startsWith(`Groove Lab player (${BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT})`));
+  assert.ok(note && usage.includes(BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT));
+  assert.ok(LUMINE_SOUND_VENDOR_GUIDANCE.includes(usage) && LUMINE_SOUND_VENDOR_GUIDANCE.includes(note));
+  assert.ok(LUMINE_AGENT_INSTRUCTIONS.includes(LUMINE_SOUND_VENDOR_GUIDANCE));
 });
 
 test("workspace agents read the platform rules before anything else they must follow", () => {
