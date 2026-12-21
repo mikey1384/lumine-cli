@@ -202,3 +202,53 @@ test("stalled feature previews keep the playable fallback and cannot edit", asyn
   assert.deepEqual(result.previewRequest, { kind: "feature" });
   assert.equal(calls, 3);
 });
+
+test("branch-scoped tasks never qualify for directOwnerRequest publish/owner tools and reject mismatched subchannel context", () => {
+  const branchTask = {
+    id: 42,
+    buildId: 201,
+    rootBuildId: 100,
+    subchannelId: 1001,
+    channelId: 500,
+    sourceMessageId: 15,
+    requestedByUserId: 20,
+    targetOwnerUserId: 20,
+    isTeammateRequest: false,
+    buildPrompt: "Add fireflies",
+  };
+  const build = { id: 201, ownerUserId: 20, ownerUsername: "Nia" };
+  const context = {
+    hasActiveChannel: true,
+    subchannelId: 1001,
+    build: { id: 201 },
+    channel: { id: 500 },
+    messages: [{ id: 15, authorUsername: "Nia", origin: "web", content: "Add fireflies" }],
+  };
+  assert.equal(directOwnerRequest({ task: branchTask, build, context }), null);
+
+  // Main task with mismatched context subchannelId is also rejected
+  const mainTask = {
+    id: 43,
+    buildId: 100,
+    channelId: 500,
+    sourceMessageId: 16,
+    requestedByUserId: 10,
+    targetOwnerUserId: 10,
+    isTeammateRequest: false,
+    buildPrompt: "Publish now",
+  };
+  assert.equal(
+    directOwnerRequest({
+      task: mainTask,
+      build: { id: 100, ownerUserId: 10, ownerUsername: "Remy" },
+      context: {
+        hasActiveChannel: true,
+        subchannelId: 1001,
+        build: { id: 100 },
+        channel: { id: 500 },
+        messages: [{ id: 16, authorUsername: "Remy", origin: "web", content: "Publish now" }],
+      },
+    }),
+    null,
+  );
+});
