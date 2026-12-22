@@ -103,6 +103,14 @@ test("branch authors send both server-issued nudges from the CLI", async (t) => 
   );
 });
 
+test("--private only turns off when told to clearly", () => {
+  const parse = (...flags) => parseArgs(["suggest", "branch", "Hi", ...flags]).private;
+  assert.equal(parse(), false);
+  assert.equal(parse("--private"), true);
+  assert.equal(parse("--private=false"), false);
+  assert.throws(() => parse("--private=yesplease"), /--private=false/);
+});
+
 test("owners list and act on exact open suggestions", async (t) => {
   const suggestedThumbnailUrl = "https://images.example/frozen.png";
   const fixture = await createFixtureServer(t, {

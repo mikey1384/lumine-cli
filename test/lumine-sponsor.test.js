@@ -2154,6 +2154,13 @@ test("a job syncs its branch from Main under the job identity and moves the rest
   assert.equal(suggestRequest.auth, "Bearer workspace-access", "the branch suggestion goes out under the job identity");
   assert.equal(suggestRequest.body.note, "Synced with Main and added music; ready for your review.");
   assert.equal(JSON.parse(suggest.stdout).suggestion, "branch");
+  assert.equal(suggestRequest.body.delivery, "auto");
+  const suggestPrivately = await runCli(
+    ["sponsor", "job", "suggest", "9", "branch", "--note", "Just for you.", "--private", "--json", ...sharedArgs],
+    { environment },
+  );
+  assert.equal(suggestPrivately.code, 0, suggestPrivately.stderr);
+  assert.equal(suggestRequest.body.delivery, "private");
   const suggestThumb = await runCli(["sponsor", "job", "suggest", "9", "thumbnail", "--json", ...sharedArgs], { environment });
   assert.equal(suggestThumb.code, 0, suggestThumb.stderr);
   assert.equal(thumbnailSuggestRequest.auth, "Bearer workspace-access");
