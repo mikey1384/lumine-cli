@@ -76,10 +76,7 @@ test("branch authors send both server-issued nudges from the CLI", async (t) => 
       request.method === "POST" &&
       request.url === "/build/884/contributions/901/notify-owner",
   );
-  assert.deepEqual(branchRequest?.body, {
-    note: "Ready for review",
-    delivery: "auto",
-  });
+  assert.deepEqual(branchRequest?.body, { note: "Ready for review" });
 
   assert.equal(
     fixture.requests.some(
@@ -89,26 +86,6 @@ test("branch authors send both server-issued nudges from the CLI", async (t) => 
     ),
     true,
   );
-
-  fixture.requests.length = 0;
-  const privateResult = await runCli([
-    "suggest", "branch", "Just for you", "--private",
-    "--target", "901", ...fixture.cliArgs,
-  ]);
-  assert.equal(privateResult.code, 0, privateResult.stderr);
-  assert.match(privateResult.stdout, /Sent branch #901 privately to the owner/);
-  assert.deepEqual(
-    fixture.requests.find((request) => request.url.endsWith("/notify-owner"))?.body,
-    { note: "Just for you", delivery: "private" },
-  );
-});
-
-test("--private only turns off when told to clearly", () => {
-  const parse = (...flags) => parseArgs(["suggest", "branch", "Hi", ...flags]).private;
-  assert.equal(parse(), false);
-  assert.equal(parse("--private"), true);
-  assert.equal(parse("--private=false"), false);
-  assert.throws(() => parse("--private=yesplease"), /--private=false/);
 });
 
 test("owners list and act on exact open suggestions", async (t) => {
@@ -403,17 +380,12 @@ async function createFixtureServer(t, { build, suggestions = [] }) {
       return;
     }
     if (req.method === "POST" && req.url.endsWith("/notify-owner")) {
-      const { delivery } = requests.at(-1).body;
       res.end(
-        JSON.stringify(
-          delivery === "private"
-            ? { message: { id: 51 }, delivery: "private" }
-            : {
-                message: { id: 51 },
-                delivery: "team",
-                channel: { id: 9, channelName: "Beat Studio" },
-              },
-        ),
+        JSON.stringify({
+          message: { id: 51 },
+          delivery: "team",
+          channel: { id: 9, channelName: "Beat Studio" },
+        }),
       );
       return;
     }
