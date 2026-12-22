@@ -184,7 +184,9 @@ Pictures and files a teammate attached appear in each event's `attachments`
 them under the post. The CLI reads the Forum only; it does not post.
 
 Branch contributors can nudge the project owner from their pulled branch with
-`lumine suggest branch [message]` or `lumine suggest thumbnail`. The thumbnail
+`lumine suggest branch [message]` or `lumine suggest thumbnail`. A branch
+suggestion goes to the project's Team Chat when it is on, where the whole team
+can read the note; add `--private` to send it only to the owner. The thumbnail
 command offers the thumbnail currently saved on that branch. Project owners can
 run `lumine suggestions <build-url-or-id>` to see their open suggestion inbox.
 The inbox prints canonical follow-up commands for merging or replacing Main and

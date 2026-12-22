@@ -59,7 +59,7 @@ test("branch authors send both server-issued nudges from the CLI", async (t) => 
     ...fixture.cliArgs,
   ]);
   assert.equal(branchResult.code, 0, branchResult.stderr);
-  assert.match(branchResult.stdout, /Sent branch #901/);
+  assert.match(branchResult.stdout, /Sent branch #901 to the Team Chat "Beat Studio"/);
 
   const thumbnailResult = await runCli([
     "suggest",
@@ -76,7 +76,11 @@ test("branch authors send both server-issued nudges from the CLI", async (t) => 
       request.method === "POST" &&
       request.url === "/build/884/contributions/901/notify-owner",
   );
-  assert.deepEqual(branchRequest?.body, { note: "Ready for review" });
+  assert.deepEqual(branchRequest?.body, {
+    note: "Ready for review",
+    delivery: "auto",
+  });
+
   assert.equal(
     fixture.requests.some(
       (request) =>
@@ -84,6 +88,18 @@ test("branch authors send both server-issued nudges from the CLI", async (t) => 
         request.url === "/build/884/contributions/901/suggest-thumbnail",
     ),
     true,
+  );
+
+  fixture.requests.length = 0;
+  const privateResult = await runCli([
+    "suggest", "branch", "Just for you", "--private",
+    "--target", "901", ...fixture.cliArgs,
+  ]);
+  assert.equal(privateResult.code, 0, privateResult.stderr);
+  assert.match(privateResult.stdout, /Sent branch #901 privately to the owner/);
+  assert.deepEqual(
+    fixture.requests.find((request) => request.url.endsWith("/notify-owner"))?.body,
+    { note: "Just for you", delivery: "private" },
   );
 });
 
@@ -379,7 +395,18 @@ async function createFixtureServer(t, { build, suggestions = [] }) {
       return;
     }
     if (req.method === "POST" && req.url.endsWith("/notify-owner")) {
-      res.end(JSON.stringify({ message: { id: 51 } }));
+      const { delivery } = requests.at(-1).body;
+      res.end(
+        JSON.stringify(
+          delivery === "private"
+            ? { message: { id: 51 }, delivery: "private" }
+            : {
+                message: { id: 51 },
+                delivery: "team",
+                channel: { id: 9, channelName: "Beat Studio" },
+              },
+        ),
+      );
       return;
     }
     if (req.method === "POST" && req.url.endsWith("/suggest-thumbnail")) {
