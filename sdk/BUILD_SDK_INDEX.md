@@ -1,8 +1,8 @@
 # Build SDK Index
 
-Version: 1.116.0
-Updated: 2026-12-15
-Generated: 2026-12-20T09:40:51.538Z
+Version: 1.118.0
+Updated: 2026-12-23
+Generated: 2026-12-23T13:25:01.704Z
 
 ## Platform rules
 Each rule below is a way an app breaks once it runs inside Twinkle's sandboxed frame, even when the code itself is correct. They outrank every other guideline: follow them in every change, including small ones, and fix any break of them you see in code you touch.
@@ -136,6 +136,7 @@ secrets:fetch, files:read, media:read, media:write, live:read, live:write, user:
   - Returns: unsubscribe function
   - Observe host mute changes; listener receives a boolean immediately unless options.immediate is false.
   - Host mute changes output gain/muting without pausing or resuming playback. Preserve your own app sound settings; unmuting the host does not enable app-muted music.
+  - During active Twinkle.voice calls, the host automatically ducks iframe Web Audio and HTML media gain via audio:duck (default 0.25) while keeping host mute independent. Read Twinkle.audio.ducked / Twinkle.audio.duckGain if you want to reflect ducking in UI.
   - The older Twinkle.isAudioMuted() and Twinkle.onAudioMuteChange() aliases remain supported.
   - Example: const unsubscribe = Twinkle.audio.subscribe((muted) => updateSoundIndicator(muted));
 
@@ -533,19 +534,21 @@ console.log(analysis.bestMove, analysis.evaluation, analysis.mate);
   - For URL downloads, the parent frame fetches the file and saves it as a local Blob. Files uploaded to Twinkle (images, audio, PDFs and other files) work as they are; URLs on other sites must allow cross-origin fetches (CORS).
   - Use saveAs for every download. Download links (<a href download>) do nothing inside the app frame (platform rule new-windows); a plain link to a file only opens it in a new tab after Twinkle asks the viewer, and never saves it.
   - Example: await Twinkle.files.saveAs({ fileName: 'fashion-guide.png', dataUrl: imageUrl, mimeType: 'image/png' });
-- async uploadGenerated({ fileName, url, dataUrl, data, text, json, bytes, blob, file, mimeType } = {}) | scopes: files:write
+- async uploadGenerated({ fileName, url, dataUrl, data, text, json, bytes, blob, file, mimeType, moderate } = {}) | scopes: files:write
   - Returns: { assets: [{ id, buildId, fileName, originalFileName, mimeType, sizeBytes, filePath, url, thumbUrl, fileType, mediaKind, durationMs, uploadedByUserId, createdAt }], failed?: [{ fileName, message }], canceled }
   - Upload an app-generated file to Twinkle-hosted cloud storage without opening a picker, then store the returned asset refs in sharedDb/privateDb/userDb.
   - Signed-in viewers only.
   - Uploads generated blobs, files, bytes, data URLs, or fetchable URLs to Twinkle-hosted cloud storage.
+  - Pass moderate: true for image uploads displayed on shared public surfaces (e.g. wall picture frames): Twinkle runs server-side child-safety visual review before marking the asset ready, deleting rejected objects and returning 422 image_unsafe.
   - Video uploads are not supported right now.
   - Store the returned asset metadata in sharedDb/privateDb/userDb instead of storing raw file bytes in a DB record.
   - Example: const { assets } = await Twinkle.files.uploadGenerated({ fileName: 'fashion-guide.png', dataUrl: generatedImageUrl, mimeType: 'image/png' });
-- async pickAndUpload({ accept, multiple } = {}) | scopes: files:write
+- async pickAndUpload({ accept, multiple, moderate } = {}) | scopes: files:write
   - Returns: { assets: [{ id, buildId, fileName, originalFileName, mimeType, sizeBytes, filePath, url, thumbUrl, fileType, mediaKind, durationMs, uploadedByUserId, createdAt }], failed?: [{ fileName, message }], canceled }
   - Pick supported local files and upload them to Twinkle-hosted cloud storage, then store the returned asset refs in sharedDb/privateDb/userDb.
   - Signed-in viewers only.
   - Uploads to Twinkle-hosted cloud storage and returns asset references.
+  - Pass moderate: true for image uploads displayed on shared public surfaces (e.g. wall picture frames): Twinkle runs server-side child-safety visual review before marking the asset ready, deleting rejected objects and returning 422 image_unsafe.
   - Video uploads are not supported right now.
   - When multiple files are selected, successful uploads are still returned even if one later file fails.
   - Store the returned asset metadata in sharedDb/privateDb/userDb instead of storing raw file bytes in a DB record.
@@ -1295,6 +1298,13 @@ setInterval(refreshSprint, 30000);
   - Send only on a user action (Enter or Send); never automatically.
   - tag is 'explorer' on web chat from someone walking Twinkle World right now (Twinkle MC Explorers): show them as Explorer instead of Web (in game: [Explorer] name). Otherwise null.
   - Example: await Twinkle.minecraft.sendChat({ text: 'Hi from the website!' });
+- async reportChat({ seq, at, username, text, screenshot }) | scopes: content:read
+  - Returns: { opened: boolean }
+  - Let the player report a Twinkle World chat message to Twinkle.
+  - Opens Twinkle's own report window over the app. Nothing is sent until the player picks a reason and presses Send there; the call resolves with { opened: true } once the window is open and never tells the app whether a report was sent.
+  - Twinkle saves its own copy of the message and the lines around it as proof. screenshot (optional) is a data URL of the game view (JPEG, PNG or WebP, up to 4 MB, e.g. canvas.toDataURL('image/jpeg', 0.8)); the player sees it and can leave it out.
+  - Signed-in viewers only; a viewer cannot report their own message. Put it next to the message or in the name menu, with a visible Report button that works by touch.
+  - Example: await Twinkle.minecraft.reportChat({ seq: event.seq, at: event.at, username: event.name, text: event.text });
 - async muteChatUser({ userId, muted }) | scopes: content:write
   - Returns: { userId, muted }
   - Server owner only: stop (or allow again) a Twinkle user sending web chat into the server.
@@ -1496,6 +1506,12 @@ setInterval(refreshSprint, 30000);
   - Reads share the 180-per-minute build read limit: keep what you loaded, nearest first.
   - Only the land around the viewer's own visit spot: call visit first; chunks more than 4 columns from where they stand in that world get 403 minecraft_visit_closer (use getTerrainChunks there).
   - Example: const { scenes } = await Twinkle.minecraft.getFullChunks({ world: 'world', chunks: [[71, 38]] });
+- async christmas({ action, item?, pose? }) | scopes: content:write
+  - Returns: { active, serverNow, startsAt, endsAt, started, collected, pendingGift, gift }
+  - Only published Twinkle Explorers #363 can run The Present for Santa hunt. The server saves progress and awards the 2026 Christmas card.
+  - Signed-in Twinkle members only. Use status to read the event window in milliseconds. Start at Vesper, collect each item, then claim with Santa. Pass the current pose with x, y and z for each new action. If visit returned a visitReceipt while full, include it in the pose.
+  - Use the returned collected list and gift. A pendingGift allows claim to finish an interrupted delivery after closing.
+  - Example: const progress = await Twinkle.minecraft.christmas({ action: 'status' });
 - async visit({ world, x, y, z, yaw, pitch, moving }) | scopes: content:write
   - Returns: { players: [{ name, uuid, world, x, y, z, yaw, pitch, sneaking, isZero }], visitors: [{ userId, username, world, x, y, z, yaw, pitch, moving }], stale, full, serverTime, intervalMs }
   - Visit the real Minecraft world from the app: report where the viewer is standing and get back where the players and the other visitors in that world are. In game, the visitor shows as a figure with their Twinkle username.
@@ -1503,7 +1519,7 @@ setInterval(refreshSprint, 30000);
   - A visitor is not a player on the server: they cannot break, place or use anything there. Members who own Minecraft play at twinklemc.site.
   - The viewer is never in visitors. stale: true means player positions could not be refreshed (show the last ones).
   - The figure disappears about 5 seconds after the last call; call leaveVisit when the viewer leaves or switches worlds. 403 minecraft_visit_forbidden for accounts banned from chat.
-  - full: true means the world already shows the most visitors it can (40): this viewer can look around but is not shown in game yet.
+  - When full is true, this viewer can still explore while all 40 visible spots are occupied. During the Christmas hunt in #363, the reply can include a short-lived visitReceipt for a nearby treasure stop.
   - Example: const view = await Twinkle.minecraft.visit({ world: 'world', x: 1146.5, y: 64, z: 618.5, yaw: 90, pitch: 0, moving: true }); drawAvatars(view.players, view.visitors);
 - async leaveVisit() | scopes: content:write
   - Returns: { left }
@@ -1870,6 +1886,13 @@ const groups = rooms.filter((r) => r.membersOnly);
 - async deleteMessage(messageId) | scopes: chat:write
   - Returns: { success: true, messageId }
   - A viewer can delete their own messages (in a members-only room, only while they are a member); the build owner can delete any message in the build.
+- async reportMessage({ roomKey, messageId, username, text, screenshot }) | scopes: chat:read
+  - Returns: { opened: boolean }
+  - Let the player report another player's chat message to Twinkle.
+  - Opens Twinkle's own report window over the app. Nothing is sent until the player picks a reason and presses Send there; the call resolves with { opened: true } once the window is open and never tells the app whether a report was sent.
+  - Twinkle saves its own copy of the message and the lines around it as proof. screenshot (optional) is a data URL of the game view (JPEG, PNG or WebP, up to 4 MB, e.g. canvas.toDataURL('image/jpeg', 0.8)); the player sees it and can leave it out.
+  - Signed-in viewers only; a viewer cannot report their own message. Put it next to the message or in the name menu, with a visible Report button that works by touch.
+  - Example: await Twinkle.chat.reportMessage({ roomKey: message.roomKey, messageId: message.id, username: message.username, text: message.text });
 - subscribe(roomKey, listener) | scopes: chat:read
   - Returns: unsubscribe function
   - listener receives realtime events like { type: 'message.created', roomKey, message }, 'message.deleted' and, in members-only rooms, 'members.changed'. Members-only rooms deliver to their members and the app's owner only.
@@ -2495,7 +2518,7 @@ if (launch?.target?.kind === 'social') {
   - Returns: { region, plots: [{ key, receiptId, priceId, area: { x0, z0, x1, z1 }, holder: { id, username }, viewerVisitorExempt, rules, build, use, switches, lastPrice, since, signName?, signWelcome?, you: { build, use }, allowed?: [{ id, username }], friends?: [{ id, username }] }], nextCursor }
   - Held plots in a world: who holds each, who may build and use, and what the viewer may do there.
   - Read it again on a landChanged event (purchase, sale, takeover, refund, release, rules, grant, entities) for the keys it names, or the area around the player. use is stored for every client to read but honoured by your game (it has no shared effect).
-  - Apply rules.visitor.mode and allowFly when viewerVisitorExempt is false. Only the plot holder sees the explicit exemption IDs and their exemptNames map in rules.visitor.
+  - Apply rules.visitor.mode, allowFly and allowTeleportIn when viewerVisitorExempt is false. Only the plot holder sees the explicit exemption IDs and their exemptNames map in rules.visitor.
 - await Twinkle.land.entities(region | { region }) | scopes: land:read
   - Returns: { entities: [{ id, receiptId, plotKey, region, cardId, craftId, kind, x, y, z, yaw, ownerId, ownerUsername, name, description, palette, params, quality, level, word, imageUrl }] }
   - Read up to 200 shared NPCs and Guardians in a region, ordered by placement ID.
@@ -2532,19 +2555,25 @@ if (launch?.target?.kind === 'social') {
   - Returns: { ok: true, friends: [{ id, username }], max }
   - Replace your Explorer Friends for all your friends-level plots in this app.
   - Supply up to 100 player IDs or exact usernames. An empty array clears the list. Per-plot allow lists are separate.
-- await Twinkle.land.setRules({ key, build?, use?, switches?, allowed?, friends?, signName?, signWelcome?, visitor? }) | scopes: land:write
-  - Returns: { ok: true, key, build, use, switches, allowed, friends, signName?, signWelcome?, visitor, landVersion }
-  - The holder chooses who may build or use things on their plot, edits its allow list and sign, and sets its switches.
-  - Set build and use independently. "me" is the holder only. "allow" adds members on this plot’s allow list. "friends" adds this app's friends list as well as the plot's allow list. "everyone" opens access to all. allowed (legacy name: friends) takes up to 40 player IDs and affects this plot only.
-  - Settings belong to the holder's receipt: a buyer starts on the defaults (me / me / no switches / no friends); a refund brings the old holder's settings back.
+- await Twinkle.land.setRules({ key?, keys?, build?, use?, switches?, allowed?, friends?, addFriends?, removeFriends?, signName?, signWelcome?, visitor? }) | scopes: land:write
+  - Returns: { ok: true, key, keys, build, use, switches, allowed, friends, signName?, signWelcome?, visitor, landVersion } | { ok: true, key, keys, updatedCount, results: [{ key, build, use, switches, allowed, friends, signName?, signWelcome?, visitor }], landVersion }
+  - The holder chooses who may build or use things on one or more plots, edits allow lists and signs, and sets switches and visitor rules.
+  - Only the plot's holder, in the website (land_not_holder, land_interactive_only). Pass either a single key or keys (1 to 100 unique plot keys in the same world, updated atomically in one transaction). Only the fields sent change per plot.
+  - Set build and use independently. "me" is the holder only. "allow" adds members on this plot’s allow list. "friends" adds this app's friends list as well as the plot's allow list. "everyone" opens access to all. allowed (legacy name: friends) replaces up to 40 player IDs; addFriends and removeFriends incrementally add or remove positive player IDs per plot (mutually exclusive with allowed/friends, max 40 per plot).
+  - Policy edits (build, use, switches, allow list, or visitor rules — not sign-only edits) are automatically remembered as the holder's default settings for newly bought land in this app (leaving plot signs blank). A refund still brings the old holder's settings back.
   - switches takes declared switch names (a list of names that are on, or { name: true/false }). signName (32 characters) and signWelcome (160 characters) label and greet visitors.
-  - visitor accepts a partial patch with mode ("keep" or "survival"), allowFly, exemptFriends, exemptAllowed, and exemptUsers (up to 32 player IDs or exact usernames). The defaults keep the visitor’s mode and allow flight. The holder is always exempt.
+  - visitor accepts a partial patch with mode ("keep" or "survival"), allowFly, allowTeleportIn (default true; set false to block /tp into the plot for non-exempt visitors), guardians ("attack", "defend", or "peaceful"), exemptFriends, exemptAllowed, and either exemptUsers (up to 32 player IDs or exact usernames) or incremental addExemptUsers/removeExemptUsers (positive player IDs, max 32 per plot). The defaults keep the visitor’s mode, allow flight and teleporting in, and always exempt the holder.
 - await Twinkle.land.check({ key, priceId?, trim? }) | scopes: land:read
   - Returns: { ok: true, priceId, key, area?, requestedArea?, trimmed?, blocks?, coins, priceCoins, destination, builders: [{ userId, username, units, coins }], unitName?, balance, canAfford, price } | { ok: false, problem: "taken" | "owned" | "overlap" | "reserved" | "locked" | "region" | "one_per_world" | "lifetime_limit" | "daily_limit" | "builders_price_required" | "over_limit" | "key_invalid" | "not_live" | "price_missing" | "other_builder_blocks" | "area_too_large" | "unavailable", code, message, details?, holder?, lastPrice?, minimumOffer?, maximumOffer? }
   - The exact price this player would pay for a plot (and the builders it pays), or why it can't be bought, before opening Twinkle's box.
   - For corner-based plots, rewards.json land.flexibleArea enables rectangle keys "region:x0:z0:x1:z1" with inclusive corners. Each side is between minSize (2..plotSize, default 4) and maxSize (plotSize..64, default 32). Defaults include the reference plotSize. Existing "region:x:z" keys still name a plotSize × plotSize square. A builders.tally in the land key group inherits flexibleArea or can state the same bounds.
   - With trim: true, Twinkle returns the largest rectangle inside the selection that meets the minimum size and avoids held plots, locked boxes and reserved zones (spawn circles or rectangles). Show the returned area and price to the player. Pass the returned key and priceId to Twinkle.coins.charge when the player chooses to buy.
   - Paid plot prices scale with area relative to plotSize × plotSize, rounded to the nearest Coin with a minimum of 1. A zero-Coin starter covers at most the reference area. Builder payments depend on the exact selected area. Up to 60 checks per minute.
+- await Twinkle.land.planArea({ region, area: { x0, z0, x1, z1 } }) | scopes: land:read
+  - Returns: { region, area, items: [{ priceId, key, area, blocks, priceCoins }], totalBlocks, totalCoins, builders: [{ userId, username, units, coins }], balance, canAfford, ownPlots: [{ key, area }], otherPlots: [{ key, owner, holderId, area, coverage: "full" | "partial", canOffer, minOffer, maxOffer }], skippedSliverBlocks, skippedReasons, exceedsBatchLimit, batchLimit }
+  - Plan a dragged multi-parcel land selection (up to 128×128 blocks) in one bounded server call: skips your own plots, lists other players' overlapping plots with offer bounds, avoids reserved/locked/other-builder obstacles, and decomposes the remaining open land into minimal disjoint flexible rectangles ready for Twinkle.coins.purchaseBatch.
+  - Automatically assigns the player's free starter price (<= plotSize^2 blocks, splitting a larger rectangle when helpful) if available in that world, and the paid land price to the remaining parcels.
+  - Pass items.map(({ priceId, key }) => ({ priceId, key })) directly to Twinkle.coins.purchaseBatch once the player confirms. Respects batchLimit = min(coinBatchMaxItems, remainingDailyPlots) and flags exceedsBatchLimit cleanly.
 - await Twinkle.land.history({ region, x, y, z, before? } | { key, order: "newest", sinceAt?, before? } | { key, since? }) | scopes: land:read
   - Returns: { changes: [{ id, x, y, z, value, prevValue, by: { id, username }, cause, source, seq, at }], reset?: { id, area, seq, removed, source, by: { id, username }, at } | null, nextBefore | nextSince }
   - Who changed a cell (newest first), a plot's changes since a time newest first (Undo "last hour" / "since claimed"), or a plot's changes from a change id oldest first.
@@ -2577,6 +2606,21 @@ if (launch?.target?.kind === 'social') {
   - Live land events for one world: cellsChanged (accepted cells, with seq), cellsReset (a resettable area put back to the generated world) and landChanged (a plot changed holder, rules, or entity placements).
   - Events come from Twinkle, never from another player's client. The listener gets { type: "cellsChanged", region, fromSeq, toSeq, cells: [[x, y, z, value], ...], count, serverTime }, { type: "cellsReset", region, id, area: { x0, z0, x1, z1 }, seq, fromSeq, toSeq, count, more, serverTime } or { type: "landChanged", region, landVersion, reason, keys, serverTime }. Apply cellsChanged and cellsReset in seq order (a cellsReset has fromSeq = toSeq = seq): for cellsReset, drop every cell you hold inside area (full height) and show your generated world there. If an event's fromSeq is more than one past the last toSeq you applied (a reconnect), read cells({ region, since: lastToSeq }) until done (it carries the resets you missed) before applying it.
   - Needs a world session bound to that region (Twinkle.world.join({ land: { region } })).
+
+### Twinkle.voice
+- await Twinkle.voice.request({ userId, username?, profilePicUrl? }) | scopes: none
+  - Returns: { ok: boolean, callId?, error?, code? }
+  - Ask the host to send a 1:1 voice call invite to another signed-in member.
+  - Signed-in Twinkle members only. The server enforces chat bans, symmetric user blocks (neutral refusal), 1-active-call-per-user, 20-second invite TTL, and strict relay-only ICE/SDP signaling.
+- await Twinkle.voice.hangup() | scopes: none
+  - Returns: { ok: boolean }
+  - End the active voice call or cancel an outgoing ringing invite.
+- Twinkle.voice.getState() | scopes: none
+  - Returns: { status: "idle" | "ringing" | "incoming" | "connecting" | "active", callId: string | null, peer: { userId, username?, profilePicUrl? } | null, muted: boolean, incoming: object | null }
+  - Read the current host-managed 1:1 voice call snapshot.
+- Twinkle.voice.subscribe(listener, options?) | scopes: none
+  - Returns: unsubscribe()
+  - Observe live voice call state and incoming invite updates from the host (emits immediately unless options.immediate is false).
 
 ### Twinkle.cardCraft
 - await Twinkle.cardCraft.getStatus() | scopes: cardCraft:read
@@ -2699,6 +2743,12 @@ showHint(`${latest.item.emoji} ${latest.item.name} = ${latest.a.name} + ${latest
   - Lumine Network Build 2742 only. Replace UI state from confirmed server responses.
 
 ### Twinkle.soundtracks
+- async listSongs({ query?, filter?, limit?, cursor? } = {}) | scopes: sharedDb:read
+  - Returns: { songs: [{ entryId, title, creator: { id, username }, bpm, durationSec, likesCount, playsCount, coverUrl, createdAt }], nextCursor }
+  - Browse published Groove Lab songs for a radio, jukebox, or soundtrack picker in any app.
+  - filter is 'popular' (default), 'newest', or 'mine' (returns an empty list when signed out). query filters by song title or creator username (up to 80 characters). limit is clamped to 1–30 (default 16); pass nextCursor to load the next page.
+  - Returns only published Groove Lab songs that this viewer can listen to: unpublished drafts, deleted entries, and locked Red Square story songs that the viewer has not unlocked are excluded.
+  - Pass a returned song's entryId to Twinkle.soundtracks.getSong or groove.loadPublishedSong(entryId) to play it.
 - async getSong({ entryId }) | scopes: sharedDb:read
   - Returns: { song: { entryId, title, creator: { id, username }, url, updatedAt, coverUrl, data, parts } } | { song: { entryId, title, creator, url, songLocked: true, coverUnlockHint } }
   - Read one published Groove Lab song so this app can play it with the Groove Lab player.
