@@ -37,3 +37,15 @@ test("families list says who waits and where a parent is held up", () => {
     assert.ok(text.includes(part), part);
   }
 });
+
+test("families approve-reply names the request and the address that answered", () => {
+  const reply = op("families", "approve-reply", "77", "--from", "p@example.com");
+  assert.deepEqual([reply.method, reply.path, reply.mutates], ["POST", "/cli/admin/families/requests/77/approve-reply", true]);
+  assert.deepEqual(reply.body, { from: "p@example.com" });
+  assert.throws(() => op("families", "approve-reply", "77"), /Usage/);
+  const text = formatFamiliesResult({
+    operation: { name: "families.list" },
+    data: { requests: [{ id: 77, childFirstName: "Mina", guardianEmail: "p@example.com", askedAt: 1767225600, expiresAt: 1767830400 }] },
+  }).join("\n");
+  assert.match(text, /Request 77 · Mina · sent to p@example\.com/);
+});
