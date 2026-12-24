@@ -49,3 +49,9 @@ test("families approve-reply names the request and the address that answered", (
   }).join("\n");
   assert.match(text, /Request 77 · Mina · sent to p@example\.com/);
 });
+
+test("families card-check says on or off", () => {
+  const on = op("families", "card-check", "on");
+  assert.deepEqual([on.method, on.path, on.body, on.mutates], ["POST", "/cli/admin/families/card-check", { mode: "on" }, true]);
+  assert.throws(() => op("families", "card-check", "maybe"), /Usage/);
+});
