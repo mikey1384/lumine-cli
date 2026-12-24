@@ -574,6 +574,7 @@ test("agent command completes the Lumine tool-validation-save pipeline without a
         JSON.stringify({
           build,
           baseFilesHash: filesHash,
+          sharedContents: true,
           runtime: {
             version: 1,
             phase: "implementation",
@@ -628,9 +629,11 @@ test("agent command completes the Lumine tool-validation-save pipeline without a
       );
     }
     if (req.method === "POST" && req.url === "/cli/build/73/agent/validate") {
-      assert.deepEqual(body.candidateFiles, [
-        { path: "/index.html", content: "<main>new</main>" },
+      // each content once, however many lists name it
+      assert.deepEqual(body.candidateFiles.map((file) => [file.path, body.fileContents[file.contentHash]]), [
+        ["/index.html", "<main>new</main>"],
       ]);
+      assert.equal(body.validationBaseFiles[0].content, undefined);
       return res.end(
         JSON.stringify({
           ok: true,

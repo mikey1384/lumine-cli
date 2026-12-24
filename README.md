@@ -108,7 +108,7 @@ falls back to the current workspace or selected project.
 
 The configured project-limit reviewer can run
 `lumine upgrade <build-url-or-id>` to grant Main—and therefore every branch—the
-full approved project room of 500 files and 5 MB. The server verifies reviewer
+full approved project room of 1,000 files and 7 MB. The server verifies reviewer
 authority, resolves branch URLs back to their canonical Main project, and
 returns the confirmed canonical limits after commit. Running the command again
 is a safe no-op that reports the already-active canonical limits. Omit the
