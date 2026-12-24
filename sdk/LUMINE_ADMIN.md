@@ -1392,34 +1392,6 @@ lumine admin teachers branches list [--branch <name>|none] [--json]
 - Writes are audited server-side. The local receipts hold the network id, masked address and branches; an `apply` receipt keeps only the counts and the changes.
 - After it goes live: `suggest`, Mikey confirms the networks, then `apply`, then settle the ambiguous teachers with `set`.
 
-### Classroom sign-up: class codes (any time; also a full-daily-review duty; added 2026-11-15)
-
-Approved teachers make classes on the website (My classes). Each class has one join code shown as a QR code, a short board code and a link; students join with a username, a password and a first name, no sign-up question and no email, and the class teacher can hand a no-email student a one-time password reset code. The sign-up question with an email is unchanged. Mikey asked for telemetry on "who is using it and how its going": it is for agents, counts and ids only.
-
-```bash
-lumine admin classes report [--days 1..90] [--json]
-lumine admin classes list [--user <teacherId>] [--json]
-lumine admin classes flagged [--json]
-lumine admin classes show <classId> [--json]
-lumine admin classes revoke <classId>
-lumine admin classes separate-mailboxes [--dry-run | --confirm]
-```
-
-- `report` (read-only, default 14 days; the daily collection saves `classes.json` for 7): **who is using it** (teachers with a class, by branch, by class) and **how it's going**:
-  - `discovery`: the one-time offer card (teachers shown, used, dismissed, how many now have a class), the two moment-of-need hints (shown, clicked), Zero/Ciel guide hits and help-page views;
-  - `funnel`: join-page visits by method (`qr`, `code` = typed board code, `link`), sign-ups started, how far they got, joined, and where they stopped; wrong or ended codes; refusals (`full`, `closed`, `username`, `banned`);
-  - `resets`: codes issued, used, run out unused; `roster.notMyStudent`;
-  - `asks`: "Ask my teacher" at sign-up (someone without an account finds a teacher and asks): searches, requests, repeats not re-sent, requests turned away by a limit, how teachers answered (sent a one-account pass, put aside, ran out unanswered), and how many joined from a pass; `progressRow`: clicks on the teachers' My classes row in Today's Progress;
-  - `retention`: class joiners against every other sign-up of the same weeks. Day 1 = active the day after joining; day 7 = active on day 6, 7 or 8. A member counts once those days have passed;
-  - `attention`: what to look into. `live: false` means the tables are missing (apply `scripts/migrations/add-classrooms.sql`), not a quiet day.
-  Teachers are named; students are counted, never named.
-- `flagged` lists classes where a teacher marked a joiner "Not my student" (a leaked code, or a mistake). The account is untouched; only its class link is gone.
-- `show` is the owner's review of one class: the roster (ids, usernames, how each joined, removals) and the reset-code log (teacher, student, used or run out, wrong tries, and whether the code was made and used on the same network; addresses are masked).
-- `revoke` turns a class's code off at once (owner only, audited). The teacher can make a new one.
-- `separate-mailboxes` (owner only): approved teachers' verified mailboxes that carry 3 or more accounts and still pool their AI Energy get the `separate_accounts` policy, so each student account has its own battery (Mikey 11-15). With no flag or `--dry-run` it only counts and lists (masked mailbox, teacher, accounts). `--confirm` changes up to 10 mailboxes a call through the same path as `ai-email-policy set`; run it again until none are left. It never touches a mailbox that is already separate.
-- Every teacher-assisted reset also appears in the daily teacher watch (`class_password_reset`, students named).
-- Never email or message teachers about class codes without Mikey's separate yes.
-
 ### Build XP/Coin reward approvals (any time; also a full-daily-review duty)
 
 The creator's Lumine designs the rewards and writes them into the app. The app declares its economy in `rewards.json` at the project root (rule ids, titles, XP, Coins, tries, retry share, budgets); quiz rules get their questions and answer keys from a private question sheet the creator's Lumine uploads with `lumine rewards sheet <file.json>` (never a project file: published source is readable by every player). **Send for review** (website, or `lumine rewards review` from the workspace) freezes the code and proposes `rewards.json` merged with the sheet. Approval is Mikey's decision: read the frozen code, check that the amounts are right and that the app cannot be farmed, change anything that is wrong, approve. A plain `completion` rule checks only time: when it pays for something the app could check (a puzzle, a level, a win), propose a completionProof instead of approving it. For an app's own check (`app-check-v1`), read `/rewards.verify.js`: `check` must test the player's record against the dealt puzzle, never a client flag, and its refusal `reason` (shown to players) must never reveal the answer; a hidden-answer quiz needs a small maxAttempts. `show` prints a WARNING when the server's self-test caught it paying a record that proves nothing. **Approval publishes**: the exact frozen snapshot goes live in the same transaction, with no Publish click by the creator; the app's previous release stays up until that commit lands. Instead of approving, the reviewer may **propose changes**: edit a copy of the frozen snapshot and offer it as the condition of approval. The creator sees every changed line and either accepts (the proposed version is approved and published) or declines (the request is rejected). Nothing in that flow joins the creator's team. These commands need no daily run and can be used whenever a request arrives (the reviewer also receives a DM card per request).
