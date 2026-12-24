@@ -24,6 +24,8 @@ function emptyGatherData(args) {
   if (args[0] === "jev-routing") return { collectionWindow: { since: Number(args[args.indexOf("--since") + 1]), until, includeSynthetic: false }, items: [], nextCursor: null, after: null, hasMore: false, coverage: { scope: "page", status: "exhausted" } };
   if (args[0] === "arena" && args[1] === "paper-queue") return { demandBasis: "waiting-published-papers-v1", entries: [], nextCursor: null };
   if (args[0] === "arena" && args[1] === "today-queue") return { members: [], nextCursor: null };
+  if (args[0] === "app-host" && args[1] === "domain-orders") return { open: true, count: 0, orders: [] };
+  if (args[0] === "app-host" && args[1] === "traffic") return { mode: "fleet", totals: { visits: 0, uniqueVisitors: 0, funnel: { twinkleSignups: 0 } }, recent24h: { visits: 0, uniqueVisitors: 0 }, sites: [], alerts: [] };
   return { events: [], truncated: false };
 }
 

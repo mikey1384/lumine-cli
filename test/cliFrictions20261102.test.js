@@ -98,6 +98,8 @@ function quietRunner(onCall) {
         : args[0] === "reward-diagnostics" ? { coverage: "best_effort", since: Number(args[args.indexOf("--until") + 1]) - 86400, until: Number(args[args.indexOf("--until") + 1]), events: [], nextCursor: null }
         : args[0] === "owner-trace" ? { since: Number(args[args.indexOf("--since") + 1]), until: Number(args[args.indexOf("--until") + 1]), events: [], nextCursor: null, truncated: false }
         : args[0] === "jev-routing" ? { collectionWindow: { since: Number(args[args.indexOf("--since") + 1]), until: Number(args[args.indexOf("--until") + 1]), includeSynthetic: false }, items: [], nextCursor: null, after: null, hasMore: false, coverage: { scope: "page", status: "exhausted" } }
+        : args[0] === "app-host" && args[1] === "domain-orders" ? { open: true, count: 0, orders: [] }
+        : args[0] === "app-host" && args[1] === "traffic" ? { mode: "fleet", totals: { visits: 0, uniqueVisitors: 0, funnel: { twinkleSignups: 0 } }, recent24h: { visits: 0, uniqueVisitors: 0 }, sites: [], alerts: [] }
         : { events: [], truncated: false };
       const json = { ok: true, status: "ok", data };
       fs.writeFileSync(outputFile, JSON.stringify(json));

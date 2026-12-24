@@ -46,13 +46,12 @@ test("Forum commands parse read, listen, targets, and strict cursor options", ()
   assert.equal(parseArgs(["forum", "--poll-ms", "999"]).forumPollMs, null);
 });
 
-test("pulled project guides tell agents to read and listen to the Team Forum", () => {
-  assert.match(LUMINE_AGENT_INSTRUCTIONS, /lumine forum --json/);
-  assert.match(LUMINE_AGENT_INSTRUCTIONS, /lumine forum listen --json/);
-  assert.match(
-    LUMINE_AGENT_INSTRUCTIONS,
-    /branch contributors receive their branch plus[\s\S]*project-owner post and reply on Main/,
-  );
+test("pulled project guides send agents to the Project Channel and keep the Team Forum read-only", () => {
+  assert.match(LUMINE_AGENT_INSTRUCTIONS, /run `lumine channel context/);
+  assert.match(LUMINE_AGENT_INSTRUCTIONS, /`lumine channel post --prompt/);
+  assert.match(LUMINE_AGENT_INSTRUCTIONS, /Team Forum \(Archived Read-Only\)/);
+  assert.match(LUMINE_AGENT_INSTRUCTIONS, /`lumine forum --json` only when you need to inspect legacy/);
+  assert.doesNotMatch(LUMINE_AGENT_INSTRUCTIONS, /lumine forum listen/);
 });
 
 test("complete Forum reads keep one snapshot cursor across every page", async () => {
