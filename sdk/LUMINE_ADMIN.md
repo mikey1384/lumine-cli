@@ -1351,6 +1351,26 @@ lumine admin identity network <userId|username> --reason <text> [--include-priva
 - Revoke marks the request rejected, keeps who, when and why, and refuses sage/founder holders.
 - The daily-run procedure is in `agent-guides/lumine-admin.md`.
 
+### Hagwon students and contacts
+
+Mikey only, any time, no daily run. Hagwon students use everything free while enrolled.
+
+```bash
+lumine admin hagwon [status] [--json]
+lumine admin hagwon students [--branch <name>]
+lumine admin hagwon enroll <username|userId> --branch <name>
+lumine admin hagwon left <username|userId>
+lumine admin hagwon contacts
+lumine admin hagwon contact <username|userId> --branch <name> [--remove]
+```
+
+- `status` lists every official branch with its confirmed contacts.
+- `enroll` keeps a student free until `left`; enrolling again at another branch moves them. Only a username Mikey passed on: a branch picked at sign-up is a claim, not proof.
+  To turn down a move, or a "don't go anymore", enroll them again at their current branch: `left` would end it.
+- `left` makes them a regular member, or takes someone who was only waiting off the list; the account and titles stay, and accounts made before December 2026 stay free.
+- `contacts` guesses each supermod's branch from the confirmed academy networks (`teachers branches`). A guess is never used until Mikey confirms it with `contact`.
+- These commands message nobody. Contact a supermod only when Mikey asks.
+
 ### Teacher branches (Mikey only, any time; added 2026-10-08)
 
 Which Twinkle branch each approved teacher works at, confirmed by Mikey through the academy networks teachers use. The branch a teacher typed when applying is only a hint: many typed nothing, two branches, "Substitute", or an alias.
