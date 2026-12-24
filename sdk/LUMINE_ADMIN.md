@@ -33,6 +33,7 @@ Exact syntax, flags, refusals and output fields are in the linked section. Write
 | Keep a Zero/Ciel promise to change a member's Lumine app (the suggestion comes from the bot) | `bot-branch create --build <id> --identity zero\|ciel [--followup <id>]`, `bot-branch save`, `bot-branch suggest --note-file note.txt` (dry run), then `--confirm` | [Bot branches](#bot-branches-zerociel-keep-a-promise-on-a-members-app-added-2026-11-24) |
 | Refill a member's Arena Today's Challenge | `arena today-member --user <id>`, `arena today-import --file <reviewed-questions.json> [--confirm]` | [Arena Today's Challenge personal queues](#arena-todays-challenge-personal-queues) |
 | Withdraw Today's Challenge questions | `arena today-withdraw --user <id> (--keys … \| --file …) --reason "…" [--confirm]` | [Arena Today's Challenge personal queues](#arena-todays-challenge-personal-queues) |
+| List live Arena bank items with IDs, hashes and a member's seen flags | `arena items --exam <key> --difficulty <d> [--items <id,...> [--user <id>]] [--with-content --json]` | [Arena bank item listing](#arena-bank-item-listing) |
 | Allocate new questions for a reviewed Arena paper | `arena allocate-items --file <batch.json> [--confirm]` | [Arena item allocation](#arena-item-allocation) |
 | Correct a live Arena timed paper | `arena revise --file <revisions.json>` | [Arena timed-bank item revisions](#arena-timed-bank-item-revisions) |
 | Merge a teammate's branch into another creator's Main and publish it (Mikey only) | `builds merge <branch-url-or-id> --publish` (shows the diff, asks unless `--yes`) | [Admin merge and publish (Mikey only)](#admin-merge-and-publish-mikey-only-added-2026-11-24) |
@@ -5313,6 +5314,14 @@ scheduled Ghost reviews, other due-date differences, incomplete history and
 unrecognized evidence remain held for individual review. The source command is
 available in this checkout; check the release receipt before assuming a
 published npm version contains it.
+
+## Arena bank item listing
+
+`lumine admin arena items --exam <key> --difficulty easy|normal|hard [--cursor <id>] [--limit 1-200] --json` is a read-only, bounded page of live bank items for one exam and difficulty. Each entry has the item ID, version, type, level, its authored paper and number, every live catalog publication it belongs to (`publications`: authored, legacy-numbered, revision and reuse editions), the canonical `contentHash`, and a passage proof (`passageId`, `expectedVersion`, `contentHash`, `setKey`, `audioPath`). `servedInBattle` reads the indexed battle membership. `assemblable` is exactly the per-item preflight `paper-assemble` applies (with `assemblyProblems` when false); slot, passage and edition checks stay in the manifest preview. Follow every `nextCursor`.
+
+To look up specific questions, use `--items <id,...>` (1–200 IDs, no `--cursor` or `--limit`). To check a member, list first, then pass the candidates once with `--user <id> --items <id,...>`. Each entry then has `member.seen`, `member.practised` and `member.fresh` (both false), using the catalog's exposure and practice rules. Prefer candidates with `assemblable` true, no `publications` and `member.fresh` true.
+
+`--with-content` (requires `--json`) adds key-free item text for review: stem, body, choices, visual, typed format and passage text. Answers, accepted forms, transformation keys, explanations, rubrics and tasks are never returned. The route records no token activity. Reuse reviewed unseen stock before writing new questions.
 
 ## Arena item allocation
 

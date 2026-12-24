@@ -220,3 +220,50 @@ test('paper-only stock is not described as no demand or as a completed paper ref
   assert.ok(lines.every(line => !line.includes('no active demand') && !line.includes('-> write')));
   assert.match(lines.at(-1), /check paper-queue for waiting exams/);
 });
+
+test('bank item listing is a bounded read; member checks name their items; content needs --json', () => {
+  const page = parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'lt-math-e6', '--difficulty', 'hard', '--cursor', '40', '--limit', '150']));
+  assert.equal(page.method, 'GET');
+  assert.equal(page.mutates, false);
+  assert.equal(page.path, '/cli/admin/arena/items?exam=lt-math-e6&difficulty=hard&cursor=40&limit=150');
+  assert.equal(parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'sat-math', '--difficulty', 'normal'])).path,
+    '/cli/admin/arena/items?exam=sat-math&difficulty=normal&cursor=0&limit=100');
+  const member = parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'lt-math-e6', '--difficulty', 'hard', '--user', '16965', '--items', '70,77', '--with-content', '--json']));
+  assert.equal(member.path, '/cli/admin/arena/items?exam=lt-math-e6&difficulty=hard&user=16965&items=70%2C77&content=1');
+  assert.throws(() => parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'sat-math'])));
+  assert.throws(() => parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'sat-math', '--difficulty', 'normal', '--limit', '201'])));
+  assert.throws(() => parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'sat-math', '--difficulty', 'normal', '--user', '7'])), /--items/);
+  assert.throws(() => parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'sat-math', '--difficulty', 'normal', '--user', '7', '--items', '1', '--cursor', '3'])), /replaces/);
+  assert.throws(() => parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'sat-math', '--difficulty', 'normal', '--with-content'])), /--json/);
+  const sized = parseAdminOperation(parseArgs(['admin', 'arena', 'items', '--exam', 'lt-math-e6', '--difficulty', 'hard', '--limit', '10', '--with-content', '--json']));
+  const lines = formatArenaResult({ operation: sized, data: { exam: 'lt-math-e6', difficulty: 'hard', nextCursor: 77, items: [
+    { itemId: 70, version: 2, itemType: 'ltm.calc', publications: [], servedInBattle: false, passage: null, assemblable: true },
+    { itemId: 77, version: 1, itemType: 'ltm.calc', publications: [{ edition: 'H1', number: 1 }, { edition: 'R1', number: 1, reuseOf: 'H1' }], servedInBattle: true, passage: null, assemblable: false }
+  ] } });
+  assert.match(lines[0], /2 live items, 1 pass the assembly preflight/);
+  assert.match(lines[1], /#70 v2 ltm\.calc assemblable/);
+  assert.match(lines[2], /in H1\/1 in R1\/1 served/);
+  assert.match(lines.at(-1), /--cursor 77 --limit 10 --with-content --json/);
+  const checked = formatArenaResult({ operation: member, data: { exam: 'lt-math-e6', difficulty: 'hard', userId: 16965, missing: [5], nextCursor: null, items: [
+    { itemId: 70, version: 2, itemType: 'ltm.calc', publications: [], passage: null, assemblable: true, member: { seen: false, practised: false, fresh: true } },
+    { itemId: 71, version: 1, itemType: 'ltm.calc', publications: [], passage: null, assemblable: true, member: { seen: true, practised: true, fresh: false } }
+  ] } });
+  assert.match(checked[1], /assemblable fresh/);
+  assert.match(checked[2], /seen practised/);
+  assert.match(checked.join('\n'), /Not live in lt-math-e6 hard: 5/);
+  assert.equal(checked.at(-1), 'Member check complete.');
+});
+
+test('arena items looks up named questions without a member, and never reads an empty ID list as "list everything"', () => {
+  const base = ['admin', 'arena', 'items', '--exam', 'lt-math-e6', '--difficulty', 'hard'];
+  const lookup = parseAdminOperation(parseArgs([...base, '--items', '70,77', '--with-content', '--json']));
+  assert.equal(lookup.path, '/cli/admin/arena/items?exam=lt-math-e6&difficulty=hard&items=70%2C77&content=1');
+  assert.equal(lookup.mutates, false);
+  for (const extra of [['--items='], ['--user='], ['--user', '7'], ['--user=', '--items', '70'], ['--items', '70', '--limit', '5']]) {
+    assert.throws(() => parseAdminOperation(parseArgs([...base, ...extra])), undefined, extra.join(' '));
+  }
+  assert.match(formatArenaResult({ operation: lookup, data: { exam: 'lt-math-e6', difficulty: 'hard', items: [], nextCursor: null } }).join('\n'), /Item lookup complete\./);
+  const page = parseAdminOperation(parseArgs(base));
+  assert.match(formatArenaResult({ operation: page, data: { items: [], nextCursor: 77 } }).join('\n'),
+    /--exam lt-math-e6 --difficulty hard --cursor 77 --limit 100/);
+});
