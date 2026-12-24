@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseArgs } from "../lib/commands.js";
+import { parseAdminOperation } from "../lib/admin.js";
+import { formatFamiliesResult } from "../lib/admin-families.js";
+
+const op = (...args) => parseAdminOperation(parseArgs(["admin", ...args]));
+
+test("families list reads, note writes a recommendation", () => {
+  const list = op("families", "list");
+  assert.deepEqual([list.method, list.path, list.mutates], ["GET", "/cli/admin/families", false]);
+  const note = op("families", "note", "42", "--suggestion", "let_in", "--note", "Names a teacher here");
+  assert.deepEqual([note.method, note.path, note.mutates], ["POST", "/cli/admin/families/42/note", true]);
+  assert.deepEqual(note.body, { suggestion: "let_in", note: "Names a teacher here" });
+  assert.deepEqual(op("families", "note", "42", "--note", "Settled in").body, { note: "Settled in" });
+});
+
+test("families refuses a missing id, note or unknown suggestion", () => {
+  assert.throws(() => op("families", "note", "someone", "--note", "x"), /Usage/);
+  assert.throws(() => op("families", "note", "42"), /--note/);
+  assert.throws(() => op("families", "note", "42", "--suggestion", "approve", "--note", "x"), /--suggestion/);
+  assert.throws(() => op("families", "approve", "42"), /Usage/);
+});
+
+test("families list says who waits and where a parent is held up", () => {
+  const base = { joinedAt: 1767225600, days: 3, lastActive: null, emailConfirmed: true, note: null, namedMembers: [] };
+  const text = formatFamiliesResult({
+    operation: { name: "families.list" },
+    data: {
+      waiting: [{ ...base, userId: 1, username: "maple", age: 34, reason: { choice: "referral", detail: "by oak" }, namedMembers: [{ userId: 9, username: "oak" }], note: { suggestion: "let_in", note: "checks out", at: 1767225600 } }],
+      parents: [{ ...base, userId: 2, username: "birch", stuckAt: "child_has_not_answered", children: [{ userId: 3, username: "acorn", state: "child", since: 1767225600, lastActive: null, age: 9 }] }],
+      truncated: false,
+      reminder: "Look at each one.",
+    },
+  }).join("\n");
+  for (const part of ["Waiting to be let in (1)", "maple (#1)", "age 34", "members they named: oak", "(let them in): checks out", "Parents (1)", "child acorn (#3)", "their child has not answered", "Look at each one."]) {
+    assert.ok(text.includes(part), part);
+  }
+});
