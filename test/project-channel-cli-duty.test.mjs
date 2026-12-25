@@ -681,14 +681,14 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
         { resolveRequiredBuildIdOrSelected: resolveBuild },
       );
     const handedOver = [];
-    const logError = console.error;
-    console.error = (line) => handedOver.push(String(line));
+    const log2 = console.log;
+    console.log = (line) => handedOver.push(String(line));
     try {
       await assert.rejects(complete(), /New messages joined/);
     } finally {
-      console.error = logError;
+      console.log = log2;
     }
-    assert.match(handedOver.join("\n"), /Late message/);
+    assert.equal(JSON.parse(handedOver[0]).followUps[0].text, "Late message");
     assert.ok(await readActiveTaskState(dir));
     await complete();
     assert.equal(await readActiveTaskState(dir), null);
