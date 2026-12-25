@@ -313,6 +313,70 @@ test("formatTaskPromptForAgent wraps teammate messages with explicit untrusted-i
   assert.equal(founder, "Add a rainbow trail");
 });
 
+test("a running watcher stops when its agent is removed, but survives other heartbeat failures", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const dir = path.join(scratchBase, "removed-agent");
+  await fs.mkdir(dir, { recursive: true });
+  const heartbeats = [
+    [200, { ok: true, agentId: 7, agentName: "Antigravity" }],
+    [503, { error: "Try again" }],
+    [404, { error: "No active Project Channel for this build" }],
+    [404, { error: "No matching CLI agent found", code: "cli_agent_not_found" }],
+  ];
+  let sent = 0;
+  let removed = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (urlInput, init = {}) => {
+    const url = new URL(String(urlInput)).pathname;
+    let status = 200;
+    let payload = { tasks: [] };
+    if (url === "/cli/session") {
+      payload = { user: { id: 10, username: "mikey" }, scopes: ["build:read", "build:write"] };
+    } else if (url === "/build/cli/channel/watchers/heartbeat") {
+      [status, payload] = heartbeats[sent++];
+    } else if (init.method === "DELETE") {
+      removed++;
+      payload = { ok: true };
+    }
+    return new Response(JSON.stringify(payload), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  try {
+    let outcome = null;
+    const watching = projectChannelCommand({
+      ...parseArgs(["channel", "watch", "42", "--agent-id", "7", "--json"]),
+      dir,
+      authToken: "test-token",
+      apiUrl: "https://api.test",
+      forumPollMs: 1000,
+    }, { resolveRequiredBuildIdOrSelected: async () => 42 }).then(
+      () => { outcome = "returned"; },
+      (error) => { outcome = error; },
+    );
+    await settle();
+    assert.equal(sent, 1);
+    for (const expected of [2, 3]) {
+      t.mock.timers.tick(20_000);
+      await settle();
+      assert.equal(sent, expected);
+      assert.equal(removed, 0);
+      assert.equal(outcome, null);
+    }
+    t.mock.timers.tick(20_000);
+    await watching;
+    assert.match(outcome?.message || "", /agent was removed from the project/);
+    assert.equal(removed, 1);
+    t.mock.timers.tick(60_000);
+    await settle();
+    assert.equal(sent, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save --task -> complete flow against mocked HTTP transport", async () => {
   const dir = path.join(scratchBase, `e2e-${Date.now()}`);
   await fs.mkdir(dir, { recursive: true });
