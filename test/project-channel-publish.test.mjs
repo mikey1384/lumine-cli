@@ -18,6 +18,16 @@ test("rejects teammate, missing lease, another project, and edits since the requ
     { leaseToken: "" },
     { build: { ...input.build, id: 3 } },
     { build: { ...input.build, updatedAt: 101 } },
+    // Somebody else's request, a teammate's checkout, and a CEO who may not publish.
+    { task: { ...input.task, requestedByUserId: 6, targetOwnerUserId: 6 } },
+    { build: { ...input.build, role: "collaborator" }, task: { ...input.task, requestedByUserId: 6, targetOwnerUserId: 6 } },
+    { lead: { userId: 6 }, build: { ...input.build, role: "ceo", canPublish: false }, task: { ...input.task, requestedByUserId: 6, targetOwnerUserId: 6 } },
+    { lead: { userId: 6 }, build: { ...input.build, role: "ceo" }, task: { ...input.task, requestedByUserId: 6 } },
+    // A CEO's checkout with the owner's request, someone else's, or none.
+    { lead: { userId: 6 }, build: { ...input.build, role: "ceo" } },
+    { lead: { userId: 6 }, build: { ...input.build, role: "ceo" }, task: { ...input.task, requestedByUserId: 9, targetOwnerUserId: 9 } },
+    { lead: {}, build: { ...input.build, role: "ceo" }, task: { ...input.task, requestedByUserId: undefined, targetOwnerUserId: undefined } },
+    { build: { ...input.build, role: "ceo" }, task: { ...input.task, requestedByUserId: 6, targetOwnerUserId: 6 } },
   ]) await assert.rejects(publishRequestedDraft({ ...input, ...patch }));
   assert.equal(fetch.mock.callCount(), 0);
 });
@@ -49,4 +59,23 @@ test("launch gates and draft conflict prevent success, only verified live versio
   await assert.rejects(publishRequestedDraft(input), /verify/);
   stage = "live";
   assert.match(await publishRequestedDraft(input), /https:\/\/app.invalid\/app\/2/);
+});
+
+test("the app's CEO publishes their own request", async t => {
+  const calls = [];
+  t.mock.method(global, "fetch", async url => {
+    const { pathname } = new URL(url);
+    calls.push(pathname);
+    if (pathname.endsWith("/launch-check")) return Response.json({ ok: true, launchOk: true });
+    if (pathname.endsWith("/publish")) return Response.json({ build: { publishedArtifactVersionId: 33 } });
+    return new Response("app");
+  });
+  const result = await publishRequestedDraft({
+    ...input,
+    task: { ...input.task, requestedByUserId: 6, targetOwnerUserId: 6 },
+    build: { ...input.build, role: "ceo" },
+    lead: { userId: 6 },
+  });
+  assert.match(result, /https:\/\/app.invalid\/app\/2/);
+  assert.ok(calls.some(path => path.endsWith("/publish")));
 });

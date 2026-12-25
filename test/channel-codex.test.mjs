@@ -30,6 +30,16 @@ test("earlier transcript, changed text or forwarded feedback cannot authorize pu
   }
 });
 
+test("the app's CEO speaks for themselves on Main, and nobody else passes as them", () => {
+  const lead = { userId: 6, username: "ceo" };
+  const ask = { ...task, targetOwnerUserId: 6, requestedByUserId: 6 };
+  const said = authorUsername => ({ ...context, messages: [{ id: 23, content: "What changed?", authorUsername, origin: "web" }] });
+  assert.equal(directOwnerRequest({ task: ask, build, context: said("ceo"), lead }), "What changed?");
+  assert.equal(directOwnerRequest({ task: ask, build, context: said("teammate"), lead }), null);
+  assert.equal(directOwnerRequest({ task, build, context: said("owner"), lead }), null);
+  assert.equal(directOwnerRequest({ task: ask, build, context: said("ceo") }), null);
+});
+
 test("structured edits preserve literal replacement text and reject traversal, no-ops or ambiguous matches", () => {
   const files = new Map([["/index.html", "Lemon A A"]]);
   const edit = { path: "/index.html", before: "Lemon", after: "$&" };
