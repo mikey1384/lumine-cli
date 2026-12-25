@@ -1351,6 +1351,22 @@ lumine admin identity network <userId|username> --reason <text> [--include-priva
 - Revoke marks the request rejected, keeps who, when and why, and refuses sage/founder holders.
 - The daily-run procedure is in `agent-guides/lumine-admin.md`.
 
+### Daily Reflection memory (every full daily run; added 2026-12-25)
+
+The daily agent writes members' reflection memory updates itself. No paid model call is made and no daily run is needed.
+
+```bash
+lumine admin reflection-memory pull --output <private.json>
+lumine admin reflection-memory save --file <updates.json>
+lumine admin reflection-memory save --file <updates.json> --confirm
+```
+
+- `pull` writes one private file: `rules` (how to write an update), `updateFormat`, and up to 40 `members`, oldest waiting answer first. Each has `userId`, `revision`, `sources` (answer IDs and hashes) and `input` (size limits, current entries, the complete answers and any earlier failure). `answersLeft` or `membersLeft` above 0 means pull again after saving.
+- `save` without `--confirm` checks the updates and writes nothing. With `--confirm` it saves each member separately, with the same checks as the paid worker. A rejected member doesn't stop the others; each rejection names the entry and what to fix.
+- `memory_changed`, `answer_changed`, `changed_while_saving`: pull again and redo that member. `busy`: send the file again in two minutes. `already_saved`: nothing to do.
+- Sending the same file twice is safe. A skipped day simply waits.
+- The files hold private answers: keep them in a private folder, delete them after saving, and never quote them in a report.
+
 ### Hagwon students and contacts
 
 Mikey only, any time, no daily run. Hagwon students use everything free while enrolled.
