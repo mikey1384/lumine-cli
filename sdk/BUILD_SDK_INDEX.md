@@ -2,7 +2,7 @@
 
 Version: 1.118.0
 Updated: 2026-12-23
-Generated: 2026-12-25T06:13:51.276Z
+Generated: 2026-12-25T11:20:30.579Z
 
 ## Platform rules
 Each rule below is a way an app breaks once it runs inside Twinkle's sandboxed frame, even when the code itself is correct. They outrank every other guideline: follow them in every change, including small ones, and fix any break of them you see in code you touch.
@@ -2520,9 +2520,10 @@ if (launch?.target?.kind === 'social') {
   - Read it again on a landChanged event (purchase, sale, takeover, refund, release, rules, grant, entities) for the keys it names, or the area around the player. use is stored for every client to read but honoured by your game (it has no shared effect).
   - Apply rules.visitor.mode, allowFly and allowTeleportIn when viewerVisitorExempt is false. Only the plot holder sees the explicit exemption IDs and their exemptNames map in rules.visitor.
 - await Twinkle.land.entities(region | { region }) | scopes: land:read
-  - Returns: { entities: [{ id, receiptId, plotKey, region, cardId, craftId, kind, x, y, z, yaw, ownerId, ownerUsername, name, description, palette, params, quality, level, word, imageUrl }] }
+  - Returns: { entities: [{ id, receiptId, plotKey, region, cardId, craftId, kind, x, y, z, yaw, ownerId, ownerUsername, name, description, palette, params, quality, level, word, imageUrl, guestOf? }], moveIns?, moveAsks? }
   - Read up to 200 shared NPCs and Guardians in a region, ordered by placement ID.
-  - Public visitors can read placements. Refresh on landChanged events. Only live cards still owned by the active plot holder appear.
+  - Public visitors can read placements. Refresh on landChanged events. Only live cards owned by the active plot holder, or allowed to live there as a guest, appear.
+  - guestOf { id, username } names the owner of a guest card. A signed-in member also gets moveIns (friends' cards waiting for their answer in this region) and moveAsks (their own cards waiting for a friend's answer).
 - await Twinkle.land.startConstruction({ region, requestId, builder, terrain, edits }) | scopes: land:write
   - Returns: { job }
   - Twinkle Explorers (#363) only. Start a persistent Firestar build from a confirmed preview.
@@ -2536,12 +2537,13 @@ if (launch?.target?.kind === 'social') {
   - Twinkle Explorers (#363) only. Stop and reverse a personal Firestar build.
   - Published members only. Restore only unchanged placements with current permission. The undo plan expires 30 days after completion.
 - await Twinkle.land.placeEntity({ key, cardId, x, y, z, yaw? }) | scopes: land:write
-  - Returns: { ok: true, entity }
-  - Station a crafted NPC or Guardian on a plot you hold. Placing the same card again moves it.
+  - Returns: { ok: true, entity } | { ok: true, asked: true, entity: null }
+  - Station a crafted NPC or Guardian on a plot you hold, or ask a friend to let it live on theirs. Placing the same card again moves it.
   - Requires a member playing the live approved app. Each plot holds up to six entities. Supply whole coordinates from -512 to 512 inside the plot. Yaw defaults to zero.
+  - On another player’s plot where you may build, this only asks: it returns { ok: true, asked: true, entity: null }. The plot holder sees it in entities().moveIns and allows it by calling placeEntity with that cardId on that plot, or refuses with removeEntity. The card stays its owner’s.
 - await Twinkle.land.removeEntity(cardId | { cardId }) | scopes: land:write
   - Returns: { ok: true, removed, region }
-  - Recall an entity as its plot holder or current card owner.
+  - Recall an entity as its plot holder or current card owner, or cancel or refuse a waiting move-in request.
   - Requires a member playing the live approved app. An absent placement returns removed false and a null region.
 - await Twinkle.land.myFriends() | scopes: land:read
   - Returns: { friends: [{ id, username }], truncated }
