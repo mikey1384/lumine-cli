@@ -529,6 +529,17 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
       method === "POST" &&
       pathnameWithQuery === "/build/cli/channel/tasks/501/complete"
     ) {
+      // A message that joined but was never handed over stops the completion once.
+      if (!body.seenFollowUpIds?.includes(78)) {
+        return respond(
+          {
+            error: "New messages joined this task.",
+            code: "task_new_messages",
+            followUps: [{ messageId: 78, text: "Late message", draftOnly: true }],
+          },
+          409,
+        );
+      }
       return respond({ ok: true, taskId: 501, status: "completed" });
     }
     return respond({ error: "not_found" }, 404);
@@ -657,16 +668,29 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
     assert.equal(saveReq.headers["x-lumine-task-id"], "501");
     assert.equal(saveReq.headers["x-lumine-task-lease"], "mock-lease-token-501");
 
-    // 6. Complete clears active-task.json
-    await projectChannelCommand(
-      {
-        ...baseOptions,
-        positional: ["complete", "501"],
-        reply: "Added double-jump and saved v14!",
-        version: 14,
-      },
-      { resolveRequiredBuildIdOrSelected: resolveBuild },
-    );
+    // 6. An unseen message is handed over first; completing again then works
+    // and clears active-task.json.
+    const complete = () =>
+      projectChannelCommand(
+        {
+          ...baseOptions,
+          positional: ["complete", "501"],
+          reply: "Added double-jump and saved v14!",
+          version: 14,
+        },
+        { resolveRequiredBuildIdOrSelected: resolveBuild },
+      );
+    const handedOver = [];
+    const logError = console.error;
+    console.error = (line) => handedOver.push(String(line));
+    try {
+      await assert.rejects(complete(), /New messages joined/);
+    } finally {
+      console.error = logError;
+    }
+    assert.match(handedOver.join("\n"), /Late message/);
+    assert.ok(await readActiveTaskState(dir));
+    await complete();
     assert.equal(await readActiveTaskState(dir), null);
   } finally {
     globalThis.fetch = originalFetch;
