@@ -14,6 +14,7 @@ import {
   clearActiveTaskState,
   failCliChannelTask,
   formatTaskPromptForAgent,
+  suggestionLabel,
   getActiveTaskFilePath,
   projectChannelCommand,
   readActiveTaskState,
@@ -380,6 +381,29 @@ test("a running watcher stops when its agent is removed, but survives other hear
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("a long request keeps the rules and the newest message, not only the oldest chat", () => {
+  const newest = "## Latest Prompt\n#99 owner\nWhat do you think?";
+  const chat = `RULES\n${"old chat ".repeat(1200)}\n${newest}`;
+  assert.equal(formatTaskPromptForAgent({ buildPrompt: chat }), chat);
+  const huge = formatTaskPromptForAgent({ buildPrompt: `RULES\n${"old chat ".repeat(6000)}\n${newest}` });
+  assert.ok(huge.length < 31_000);
+  assert.ok(huge.startsWith("RULES"));
+  assert.ok(huge.includes("[Older messages left out]"));
+  assert.ok(huge.endsWith(newest));
+});
+
+test("chat context names an open suggestion and marks an old one", () => {
+  const text = "I suggested a change to the project.";
+  const open = { hasMore: false, suggestions: [{ id: 12, type: "branch", branchNumber: 11, diffSummary: { total: 10 } }] };
+  assert.equal(suggestionLabel({ id: 12, content: text }, open), " [open suggestion: branch 11, not in Main, 10 files changed]");
+  const moved = { ...open, suggestions: [{ ...open.suggestions[0], hasNewerWorkSinceSubmission: true }] };
+  assert.match(suggestionLabel({ id: 12, content: text }, moved), /more saved since, and merging takes the latest\]$/);
+  assert.match(suggestionLabel({ id: 9, content: text }, open), /no longer open/);
+  assert.equal(suggestionLabel({ id: 9, content: text }, { ...open, hasMore: true }), "");
+  assert.equal(suggestionLabel({ id: 9, content: "Hello" }, open), "");
+  assert.equal(suggestionLabel({ id: 12, content: text }, null), "");
 });
 
 test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save --task -> complete flow against mocked HTTP transport", async () => {
