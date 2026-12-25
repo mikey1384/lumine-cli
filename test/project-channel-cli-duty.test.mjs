@@ -511,7 +511,12 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
       method === "POST" &&
       pathnameWithQuery === "/build/cli/channel/tasks/501/progress"
     ) {
-      return respond({ ok: true, taskId: 501, emittedCount: 2 });
+      return respond({
+        ok: true,
+        taskId: 501,
+        emittedCount: 2,
+        followUps: [{ messageId: 77, text: "Make it blue too, like /home/theme", draftOnly: true }],
+      });
     }
     if (method === "PUT" && pathnameWithQuery === "/build/42/project-files") {
       return respond({
@@ -616,6 +621,25 @@ test("end-to-end assign -> agents -> watch --once -> claim -> progress -> save -
     const progressReq = requests.find((r) => r.url.endsWith("/501/progress"));
     assert.equal(progressReq.headers["x-lumine-task-lease"], "mock-lease-token-501");
     assert.ok(!progressReq.body.status.includes("/Users/mikey"));
+    assert.equal(progressReq.body.acceptsFollowUps, true);
+
+    // New messages print once, even though the server repeats them.
+    const printed = [];
+    const log = console.log;
+    console.log = (line) => printed.push(String(line));
+    try {
+      await fs.rm(path.join(dir, ".lumine/shown-follow-ups.json"), { force: true });
+      for (let i = 0; i < 2; i++) {
+        await projectChannelCommand(
+          { ...baseOptions, json: false, positional: ["progress", "501"], status: "Still going" },
+          { resolveRequiredBuildIdOrSelected: resolveBuild },
+        );
+      }
+    } finally {
+      console.log = log;
+    }
+    assert.equal(printed.filter((line) => line.includes("Make it blue too, like /home/theme")).length, 1);
+    assert.equal((await readActiveTaskState(dir)).leaseToken, "mock-lease-token-501");
 
     // 5. Save --task forwards cliTaskId & cliTaskLeaseToken
     const saveRes = await saveProjectFiles({

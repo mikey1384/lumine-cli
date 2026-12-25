@@ -78,6 +78,12 @@ Press Ctrl+C to disconnect. Omitting `--codex` starts a manual listener
 that only lists requests. The advanced `--exec` option runs a custom local
 handler that you supply and trust.
 
+While a handler works on a request, `lumine channel progress <taskId>` also
+prints any new messages the requester sent since pickup. They become part of
+that request, so include them in the work and the final reply. Run it every
+few minutes. Forwarded teammate messages stay in the queue as requests of
+their own.
+
 Run `lumine` with no subcommand for the easiest flow: sign in when needed,
 choose one of your owned or team projects, and pull the saved project files into
 a local folder.
