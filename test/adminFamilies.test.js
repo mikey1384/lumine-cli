@@ -55,3 +55,12 @@ test("families card-check says on or off", () => {
   assert.deepEqual([on.method, on.path, on.body, on.mutates], ["POST", "/cli/admin/families/card-check", { mode: "on" }, true]);
   assert.throws(() => op("families", "card-check", "maybe"), /Usage/);
 });
+
+test("families add-reply needs the words, the address and a time with its zone", () => {
+  const args = ["families", "add-reply", "77", "--from", "p@example.com", "--message", "I agree"];
+  const added = op(...args, "--at", "2026-12-25T22:46+09:00");
+  assert.equal(added.path, "/cli/admin/families/requests/77/add-reply");
+  assert.deepEqual(added.body, { from: "p@example.com", text: "I agree", receivedAt: 1798206360 });
+  assert.throws(() => op(...args, "--at", "2026-12-25T22:46"), /time zone/);
+  assert.equal(op("families", "reply-mail", "on").path, "/cli/admin/families/reply-mail");
+});
