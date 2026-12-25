@@ -325,6 +325,7 @@ test("a running watcher stops when its agent is removed, but survives other hear
   ];
   let sent = 0;
   let removed = 0;
+  const sentAgentIds = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (urlInput, init = {}) => {
     const url = new URL(String(urlInput)).pathname;
@@ -334,6 +335,7 @@ test("a running watcher stops when its agent is removed, but survives other hear
       payload = { user: { id: 10, username: "mikey" }, scopes: ["build:read", "build:write"] };
     } else if (url === "/build/cli/channel/watchers/heartbeat") {
       [status, payload] = heartbeats[sent++];
+      sentAgentIds.push(JSON.parse(init.body).agentId);
     } else if (init.method === "DELETE") {
       removed++;
       payload = { ok: true };
@@ -347,7 +349,7 @@ test("a running watcher stops when its agent is removed, but survives other hear
   try {
     let outcome = null;
     const watching = projectChannelCommand({
-      ...parseArgs(["channel", "watch", "42", "--agent-id", "7", "--json"]),
+      ...parseArgs(["channel", "watch", "42", "--json"]),
       dir,
       authToken: "test-token",
       apiUrl: "https://api.test",
@@ -368,6 +370,9 @@ test("a running watcher stops when its agent is removed, but survives other hear
     t.mock.timers.tick(20_000);
     await watching;
     assert.match(outcome?.message || "", /agent was removed from the project/);
+    assert.match(outcome.message, /channel assign 42 --agent "Antigravity"/);
+    // Pinned after the first heartbeat, so a pause or rename keeps matching by id.
+    assert.deepEqual(sentAgentIds, [undefined, 7, 7, 7]);
     assert.equal(removed, 1);
     t.mock.timers.tick(60_000);
     await settle();
