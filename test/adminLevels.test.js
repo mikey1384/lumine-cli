@@ -61,3 +61,19 @@ test("the list keeps one person's accounts together", () => {
   }).join("\n");
   for (const part of ["(1 person)", "One person, 2 accounts", "birch (#44) · a parent", "stories: on"]) assert.ok(text.includes(part), part);
 });
+
+test("nothing on the line is dropped without a word", () => {
+  const rest = ["--to", "learner", "--from", "waiting", "--reason", "x"];
+  assert.throws(() => op("move", "42", "43", ...rest, "--confirm"), /Usage/);
+  assert.throws(() => op("show", "42", "learner"), /Usage/);
+  assert.throws(() => op("list", "42"), /Usage/);
+  assert.throws(() => op("parts", "stories", "off", "exams", "--reason", "x", "--confirm"), /Usage/);
+  assert.throws(() => op("move", "42", ...rest, "--confirm", "--dry-run"), /not both/);
+});
+
+test("an undo with nothing to undo never asks for a yes", () => {
+  const operation = op("undo", "42", "--from", "waiting", "--reason", "x");
+  const text = formatLevelsResult({ operation, data: { person, related: { complete: true, accounts: [] } } }).join("\n");
+  assert.match(text, /no move to undo/);
+  assert.doesNotMatch(text, /--confirm/);
+});
