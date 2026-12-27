@@ -11,7 +11,7 @@ Exact syntax, flags, refusals and output fields are in the linked section. Write
 
 | Task | Command | Section |
 | --- | --- | --- |
-| Start / finish a daily run (full, featured, newspaper, approvals) | `daily-run start --scope full\|featured\|newspaper\|approvals [--source-run <id>]`, `daily-run report`, `daily-run complete` | [Security and run model](#security-and-run-model), [Identity and daily-run commands](#identity-and-daily-run-commands) |
+| Start / finish a daily run (full, featured, newspaper, approvals) | `daily-run start --scope full\|featured\|newspaper\|approvals [--source-run <id>]`, `daily-run report`, `daily-run complete --run <id>` | [Security and run model](#security-and-run-model), [Identity and daily-run commands](#identity-and-daily-run-commands) |
 | Act on Mikey's decisions after a run | `daily-run start --scope approvals --source-run <id>` | [Security and run model](#security-and-run-model) |
 | Open the management report in Chrome | `report serve --file <dir>/daily-management-report.md [--open]` | [Full management report in Chrome](#full-management-report-in-chrome) |
 | Remove a post from Featured / add one | `subject unfeature <id>` / `subject feature <id>` | [Subject and Featured mutations](#subject-and-featured-mutations) |
@@ -28,7 +28,7 @@ Exact syntax, flags, refusals and output fields are in the linked section. Write
 | Comment / reply as Zero or Ciel | `comment draft <ref> --file …` then `comment post --draft-id <id>`; `comment reply comment:<id> --file …` | [Standalone comment sessions](#standalone-comment-sessions), [Persona-backed comments and replies](#persona-backed-comments-and-replies) |
 | Check what Zero/Ciel know about a Twinkle feature before writing as them | `feature-guide --query <words>` / `--key <key>` / `--new` (no flags: every entry); drafts already carry the thread's entries and the bot's voice in `writeAs` | [Persona-backed comments and replies](#persona-backed-comments-and-replies) |
 | Fix a published bot comment | `correction start` … `comment edit <commentId> --file …` … `correction complete` | [Narrow comment-correction sessions](#narrow-comment-correction-sessions) |
-| Message a member directly / post an announcement | `chat send <userId\|username> --file message.md` / `announcement post --file announcement.md` | [Direct bot chat messages](#direct-bot-chat-messages), [Official announcements](#official-announcements) |
+| Message a member directly / post an announcement | `chat send <userId\|username> --identity <zero\|ciel> --file message.md` / `announcement post --file announcement.md` | [Direct bot chat messages](#direct-bot-chat-messages), [Official announcements](#official-announcements) |
 | Post a message from Lumine into a project's Lumine chat (e.g. "that bug is fixed") | `build-message send --manifest messages.json` (dry run), then `--confirm`; `build-message list --campaign <key>` | [Lumine messages in a build's chat](#lumine-messages-in-a-builds-chat-mikey-approves-the-text-added-2026-11-16) |
 | Keep a Zero/Ciel promise to change a member's Lumine app (the suggestion comes from the bot) | `bot-branch create --build <id> --identity zero\|ciel [--followup <id>]`, `bot-branch save`, `bot-branch suggest --note-file note.txt` (dry run), then `--confirm` | [Bot branches](#bot-branches-zerociel-keep-a-promise-on-a-members-app-added-2026-11-24) |
 | Refill a member's Arena Today's Challenge | `arena today-member --user <id>`, `arena today-import --file <reviewed-questions.json> [--confirm]` | [Arena Today's Challenge personal queues](#arena-todays-challenge-personal-queues) |
@@ -100,7 +100,7 @@ Exact syntax, flags, refusals and output fields are in the linked section. Write
     - Identity defaults to the source run's (else today's scheduled one) and
       `--identity` overrides it. Either way it is named explicitly, so Bangkok
       midnight doesn't end the run. `--comment-mode` defaults to `post`.
-- **Complete a full run when its report is delivered** (`daily-run complete`),
+- **Complete a full run when its report is delivered** (`daily-run complete --run <id>`),
   even with Mikey's decisions still pending. Do not hold it open for them: an
   expired run can never be completed, so the review would not count, its
   report would be unavailable, and the next run would re-read the whole
@@ -1077,7 +1077,7 @@ lumine admin daily-run escalation add --target chatMessage:3768159 \
   --note "Concrete safety issue in a bot-authored chat message" --json
 lumine admin daily-run report --json
 lumine admin daily-run report --run 123 --json
-lumine admin daily-run complete --json
+lumine admin daily-run complete --run 123 --json
 lumine admin daily-run fail --reason "operator stopped" --json
 lumine admin escalation list --status all --json
 lumine admin escalation set 123 --status resolved \
@@ -3787,7 +3787,7 @@ remedy. When he explicitly directs a private correction, use the composed-only
 existing-DM path (no model and no AI Energy):
 
 ```bash
-lumine admin chat send <userId|username> --file message.md --json
+lumine admin chat send <userId|username> --identity <zero|ciel> --file message.md --json
 ```
 
 This requires a `comment-mode post` run, sends as that run's selected bot,
@@ -4537,7 +4537,7 @@ A comment session and a daily run can be active together, but every request carr
 ## Direct bot chat messages
 
 ```bash
-lumine admin chat send <userId|username> --file message.md --json
+lumine admin chat send <userId|username> --identity <zero|ciel> --file message.md --json
 ```
 
 The run's selected bot sends one composed direct chat message into an

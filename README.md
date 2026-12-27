@@ -815,7 +815,7 @@ lumine admin news submit --claim claim.json --file editorial.json --json
 lumine admin daily-run escalation add --target subject:123 \
   --note "Concrete privacy issue requiring owner review" --json
 lumine admin daily-run report --json
-lumine admin daily-run complete --json
+lumine admin daily-run complete --run <run-id> --json
 lumine admin escalation list --status all --json
 lumine admin escalation set 123 --status resolved \
   --note "Final owner decision" --json

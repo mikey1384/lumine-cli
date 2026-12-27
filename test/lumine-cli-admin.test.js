@@ -565,7 +565,7 @@ test("comment session commands parse identity, targets and reason", () => {
     );
   }
   for (const args of [
-    ["chat", "send", "--file", "package.json"],
+    ["chat", "send", "42", "--identity", "zero", "--file", "package.json"],
     ["featured", "list"],
   ]) {
     let operation;
@@ -3554,10 +3554,22 @@ test("completed run retries use canonical lastRun while content commands require
       },
     },
   });
+  // No run named, or another run named: nothing is closed.
+  for (const [flags, message] of [
+    [[], /Say which run to finish/],
+    [["--run", "91"], /Run #91 is not the one that would be closed/],
+  ]) {
+    const refused = await runCli(["admin", "daily-run", "complete", ...flags, "--json", ...fixture.cliArgs]);
+    assert.equal(refused.code, 1);
+    assert.match(JSON.parse(refused.stdout).error.message, message);
+  }
+  assert.equal(fixture.requests.some((request) => request.url === "/cli/admin/daily-runs/complete"), false);
   const complete = await runCli([
     "admin",
     "daily-run",
     "complete",
+    "--run",
+    "92",
     "--json",
     ...fixture.cliArgs,
   ]);
@@ -3620,6 +3632,28 @@ test("closed-day costs and historical reports do not probe or borrow an active r
     ),
     true,
   );
+});
+
+test("a chat message goes out only from the bot it names", async (t) => {
+  const fixture = await createFixtureServer(t);
+  const dir = fs.mkdtempSync(path.join(testWorkRoot(), "lumine-chat-send-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "note.md");
+  fs.writeFileSync(file, "Your page is ready!");
+  const send = (...flags) => runCli(["admin", "chat", "send", "42", "--file", file, ...flags, "--json", ...fixture.cliArgs]);
+  const sent = () => fixture.requests.filter((request) => request.url === "/cli/admin/chat-messages").length;
+  for (const [flags, message] of [
+    [[], /Say who this message is from/],
+    [["--identity", "auto"], /Say who this message is from/],
+    [["--identity", "ciel"], /does not match active run #91 \(zero\)/],
+  ]) {
+    const refused = await send(...flags);
+    assert.equal(refused.code, 1);
+    assert.match(JSON.parse(refused.stdout).error.message, message);
+  }
+  assert.equal(sent(), 0);
+  await send("--identity", "zero");
+  assert.equal(sent(), 1);
 });
 
 test("per-command identity assertions cannot override the canonical run actor", async (t) => {
@@ -4889,7 +4923,7 @@ test("bot-output and composed bot chat map to the review and existing-DM routes"
   );
 
   const send = parseAdminOperation(
-    parseArgs(["admin", "chat", "send", "Hajun", "--file", messagePath]),
+    parseArgs(["admin", "chat", "send", "Hajun", "--identity", "ciel", "--file", messagePath]),
   );
   assert.equal(send.name, "chat.send");
   assert.equal(send.method, "POST");
