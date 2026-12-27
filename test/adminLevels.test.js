@@ -77,3 +77,9 @@ test("an undo with nothing to undo never asks for a yes", () => {
   assert.match(text, /no move to undo/);
   assert.doesNotMatch(text, /--confirm/);
 });
+
+test("a saved preview says it is one", async () => {
+  const source = await (await import("node:fs/promises")).readFile(new URL("../lib/admin.js", import.meta.url), "utf8");
+  const body = source.slice(source.indexOf("async function finishAdminOutput("));
+  assert.ok(body.indexOf("changed: false, preview") < body.indexOf("writeAdminResultOutput("));
+});
