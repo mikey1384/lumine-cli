@@ -1078,7 +1078,7 @@ lumine admin daily-run escalation add --target chatMessage:3768159 \
 lumine admin daily-run report --json
 lumine admin daily-run report --run 123 --json
 lumine admin daily-run complete --run 123 --json
-lumine admin daily-run fail --reason "operator stopped" --json
+lumine admin daily-run fail --run 123 --reason "operator stopped" --json
 lumine admin escalation list --status all --json
 lumine admin escalation set 123 --status resolved \
   --note "Final owner decision" --json

@@ -3563,7 +3563,17 @@ test("completed run retries use canonical lastRun while content commands require
     assert.equal(refused.code, 1);
     assert.match(JSON.parse(refused.stdout).error.message, message);
   }
-  assert.equal(fixture.requests.some((request) => request.url === "/cli/admin/daily-runs/complete"), false);
+  for (const [flags, message] of [
+    [[], /Say which run to stop/],
+    [["--run", "91"], /Run #91 is not the one that would be closed/],
+    [["--run", "#92"], /--run/],
+    [["--run", "91", "--run", "92"], /Pass --run once/],
+  ]) {
+    const refused = await runCli(["admin", "daily-run", "fail", "--reason", "stopped", ...flags, "--json", ...fixture.cliArgs]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.stdout + refused.stderr, message);
+  }
+  assert.equal(fixture.requests.some((request) => /daily-runs\/(complete|fail)$/.test(request.url)), false);
   const complete = await runCli([
     "admin",
     "daily-run",
@@ -3644,12 +3654,13 @@ test("a chat message goes out only from the bot it names", async (t) => {
   const sent = () => fixture.requests.filter((request) => request.url === "/cli/admin/chat-messages").length;
   for (const [flags, message] of [
     [[], /Say who this message is from/],
+    [["--identity", "zero", "--identity", "ciel"], /Pass --identity once/],
     [["--identity", "auto"], /Say who this message is from/],
     [["--identity", "ciel"], /does not match active run #91 \(zero\)/],
   ]) {
     const refused = await send(...flags);
     assert.equal(refused.code, 1);
-    assert.match(JSON.parse(refused.stdout).error.message, message);
+    assert.match(refused.stdout + refused.stderr, message);
   }
   assert.equal(sent(), 0);
   await send("--identity", "zero");
