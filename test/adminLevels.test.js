@@ -82,4 +82,9 @@ test("a saved preview says it is one", async () => {
   const source = await (await import("node:fs/promises")).readFile(new URL("../lib/admin.js", import.meta.url), "utf8");
   const body = source.slice(source.indexOf("async function finishAdminOutput("));
   assert.ok(body.indexOf("changed: false, preview") < body.indexOf("writeAdminResultOutput("));
+
+test("a card check is asked on the connection's own request", () => {
+  const operation = parseAdminOperation(parseArgs(["admin", "approvals", "card-check", "675"]));
+  assert.equal(operation.path, "/cli/admin/approvals/675");
+  assert.equal(operation.body.decision, "card-check");
 });
