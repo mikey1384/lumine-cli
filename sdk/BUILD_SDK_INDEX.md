@@ -1,8 +1,8 @@
 # Build SDK Index
 
-Version: 1.119.0
-Updated: 2026-12-26
-Generated: 2026-12-25T18:15:15.660Z
+Version: 1.121.0
+Updated: 2026-12-29
+Generated: 2026-12-28T23:20:06.628Z
 
 ## Platform rules
 Each rule below is a way an app breaks once it runs inside Twinkle's sandboxed frame, even when the code itself is correct. They outrank every other guideline: follow them in every change, including small ones, and fix any break of them you see in code you touch.
@@ -1784,6 +1784,15 @@ setInterval(refreshSprint, 30000);
   - Updates an entry. Only the entry creator or the build owner can update.
   - data must be a JSON object, max 10 KB.
   - notify may include eventKey, label, summary, recipients, and target. Supported recipients include { kind: 'sharedDbEntryAuthor', entryId } and { kind: 'subjectAuthor', subjectId } (subject must be referenced by this build via a subject-linked sharedDb entry).
+- async reportEntry(entryId, { kind, titleField, textField, imageField, path, username, text, screenshot } = {}) | scopes: sharedDb:read
+  - Returns: { opened: boolean }
+  - Let the player report another player's post, comment or picture to Twinkle.
+  - Opens Twinkle's own report window over the app. Nothing is sent until the player picks a reason and presses Send there; the call resolves with { opened: true } once the window is open and never tells the app whether a report was sent.
+  - Twinkle reads its own copy of the entry and who wrote it. kind is 'post' (default), 'comment' or 'picture'. titleField, textField and imageField name top-level fields of the entry's data to show the reviewer; a picture must be one this app uploaded to Twinkle.
+  - path (optional) is a share-link segment, as for Twinkle.app.getShareUrl. It is saved with the report, but the reviewer's link opens the app itself, not that place, except in Twinkle's own apps. username and text are only shown to the player in the window.
+  - Signed-in viewers only; a viewer cannot report their own entry. Call it from the player's own tap on a visible Report button. Twinkle's safety team gets the report. Twinkle doesn't tell the app's maker about a report, and nothing the app can read says one was sent.
+  - Prefer this for new report buttons: a report saved as a sharedDb row can be read by other players, including who reported whom. If an app already tells its maker about reports, keep that unless the maker asks to change it.
+  - Example: await Twinkle.sharedDb.reportEntry(comment.id, { kind: 'comment', textField: 'text', username: comment.username, text: comment.data.text });
 - async deleteEntry(entryId) | scopes: sharedDb:write
   - Returns: { success: true }
   - Deletes an entry. Only the entry creator or the build owner can delete.
@@ -2521,10 +2530,11 @@ if (launch?.target?.kind === 'social') {
   - Read it again on a landChanged event (purchase, sale, takeover, refund, release, rules, grant, entities) for the keys it names, or the area around the player. use is stored for every client to read but honoured by your game (it has no shared effect).
   - Apply rules.visitor.mode, allowFly and allowTeleportIn when viewerVisitorExempt is false. Only the plot holder sees the explicit exemption IDs and their exemptNames map in rules.visitor.
 - await Twinkle.land.entities(region | { region }) | scopes: land:read
-  - Returns: { entities: [{ id, receiptId, plotKey, region, cardId, craftId, kind, x, y, z, yaw, ownerId, ownerUsername, name, description, palette, params, quality, level, word, imageUrl, guestOf? }], moveIns?, moveAsks? }
+  - Returns: { entities: [{ id, receiptId, plotKey, region, cardId, craftId, kind, x, y, z, yaw, ownerId, ownerUsername, name, description, palette, params, quality, level, word, imageUrl, guestOf? }], moveIns?, moveAsks?, cardInvites?, cardInvitesSent? }
   - Read up to 200 shared NPCs and Guardians in a region, ordered by placement ID.
   - Public visitors can read placements. Refresh on landChanged events. Only live cards owned by the active plot holder, or allowed to live there as a guest, appear.
   - guestOf { id, username } names the owner of a guest card. A signed-in member also gets moveIns (friends' cards waiting for their answer in this region) and moveAsks (their own cards waiting for a friend's answer).
+  - cardInvites are plot holders inviting this member's cards to live with them, and cardInvitesSent are the invites this member sent, in every region: [{ id, cardId, kind, name, word, imageUrl, region, plotKey, plotName, area, x, y, z, yaw, createdAt, holder: { id, username }, owner: { id, username } }].
 - await Twinkle.land.startConstruction({ region, requestId, builder, terrain, edits }) | scopes: land:write
   - Returns: { job }
   - Twinkle Explorers (#363) only. Start a persistent Firestar build from a confirmed preview.
@@ -2546,6 +2556,42 @@ if (launch?.target?.kind === 'social') {
   - Returns: { ok: true, removed, region }
   - Recall an entity as its plot holder or current card owner, or cancel or refuse a waiting move-in request.
   - Requires a member playing the live approved app. An absent placement returns removed false and a null region.
+- await Twinkle.land.card(receiptId | { receiptId }) | scopes: land:read
+  - Returns: { card: { receiptId, region, worldName, name, owner: { id, username }, pictureUrl, people, path } | null }
+  - What anyone may see of one land claim: the card its link shows on Twinkle.
+  - receiptId is a plot's id in plots(). card is null once that claim has ended; it never shows the next holder. people counts visitors of the last seven Korean days.
+  - Share the link with Twinkle.app.getShareUrl(`visit-${region}-${receiptId}`).
+- await Twinkle.land.visit({ receiptId, source?, stay?, reaction? }) | scopes: land:write
+  - Returns: { ok: true, counted, firstVisit?, hideName?, reaction? }
+  - Record that this player walked on someone's land.
+  - Requires a member playing the live approved app. A signed-out guest in a public app can send source and stay, and shows only as a guest.
+  - On arrival send source ('post', 'link' or 'walk'); on leaving send stay, the seconds since the last report; from a button send reaction ('heart' or 'wave'). One visit per player, land and Korean day. The holder's own visits and blocked players are not counted.
+  - firstVisit is true once per member: tell them that owners can see who visited. Never reward visits.
+- await Twinkle.land.visitors(receiptId | { receiptId }) | scopes: land:read
+  - Returns: { receiptId, since, people, visits, days: [{ day, visits }], sources: { post, link, walk }, via: [{ label, visits }], list: [{ kind, userId?, username?, days?, lands?, day, source, via, staySeconds, reaction }] }
+  - The holder's own page of who visited in the last seven Korean days.
+  - Only the current holder can read it (land_visits_private). kind is 'member', 'someone' (a member who hides their name) or 'guest'. since is the day counting began. via names the app a link was opened in ('KakaoTalk', 'Instagram'...) when that app says so, else null. lands are paths of the visitor's own land, for Visit back. Up to 50 people.
+- await Twinkle.land.visitSettings({ hideName? }) | scopes: land:write
+  - Returns: { hideName }
+  - Read or change this member's Visit without my name setting.
+  - Requires a member playing the live approved app. While it is on, holders see someone instead of a name, for earlier visits too. Visits made while it was on stay hidden afterwards.
+- await Twinkle.land.visitNote() | scopes: land:write
+  - Returns: { note: { people, lands, hearts, receiptId, region } | null }
+  - Take today's one quiet note about visitors to this member's lands.
+  - Requires a member playing the live approved app. At most one note per member and Korean day, and only when somebody came. Show it once, quietly.
+- await Twinkle.land.setPicture({ receiptId, fileId }) | scopes: land:write
+  - Returns: { ok: true, card }
+  - Choose the picture on your land's card, or null to remove it.
+  - Requires a member playing the live approved app. fileId is an image this member uploaded to this app with Twinkle.files.uploadGenerated({ moderate: true }). Only the current holder can set it (land_not_yours, land_picture_invalid).
+- await Twinkle.land.inviteEntity({ key, cardId, x, y, z, yaw? }) | scopes: land:write
+  - Returns: { ok: true, invited: true, entity: null } | { ok: true, entity }
+  - Invite another member's NPC or Guardian, already living in this app, to live on a plot you hold.
+  - Requires a member playing the live approved app. Nothing moves until the card's owner agrees: they see it in entities().cardInvites and say yes by calling placeEntity with that cardId on that plot, or no with endInvite. If they had already asked to move in, it settles as a yes and returns the entity.
+  - One waiting invite per card and five in all. After a no, that card can't be invited again for a week, nor the owner's other cards for a day (land_invite_cooldown).
+- await Twinkle.land.endInvite({ key, cardId }) | scopes: land:write
+  - Returns: { ok: true, ended }
+  - Say no to an invite for your card, or take back an invite you sent.
+  - Never moves a card. ended is false when the invite was already answered or taken back.
 - await Twinkle.land.myFriends() | scopes: land:read
   - Returns: { friends: [{ id, username }], truncated }
   - Lists the signed-in member’s mutual Twinkle friends.

@@ -10,6 +10,7 @@ import {
   LUMINE_SOUND_VENDOR_GUIDANCE,
   SDK_REFERENCE_FALLBACK,
 } from "../lib/constants.js";
+import { SDK_CLI_METHODS } from "../lib/sdk.js";
 
 // The platform rules (ways an app breaks inside Twinkle's sandboxed frame)
 // live in twinkle-api constants/buildSdkManifest.json and reach this package
@@ -31,12 +32,18 @@ test("the generated platform rules match the SDK manifest", (t) => {
 
 test("the CLI carries the Groove Lab import, usage and complete song format from the SDK", t => {
   if (!fs.existsSync(MANIFEST)) return t.skip("twinkle-api is not beside this package");
-  const { essentialSdk, notes } = JSON.parse(fs.readFileSync(MANIFEST, "utf8"));
+  const { agentGuidance, essentialSdk, notes } = JSON.parse(fs.readFileSync(MANIFEST, "utf8"));
   const usage = essentialSdk.items.find(item => item.id === "sound").use;
   const note = notes.find(line => line.startsWith(`Groove Lab player (${BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT})`));
   assert.ok(note && usage.includes(BUILD_VENDOR_GROOVE_LAB_PLAYER_IMPORT));
   assert.ok(LUMINE_SOUND_VENDOR_GUIDANCE.includes(usage) && LUMINE_SOUND_VENDOR_GUIDANCE.includes(note));
   assert.ok(LUMINE_AGENT_INSTRUCTIONS.includes(LUMINE_SOUND_VENDOR_GUIDANCE));
+  // "Use my song": the lines Lumine reads, and lookups `lumine sdk call` knows.
+  for (const line of agentGuidance.grooveSongs) assert.ok(LUMINE_SOUND_VENDOR_GUIDANCE.includes(line));
+  for (const method of ["soundtracks.listSongs", "soundtracks.getSong"]) {
+    assert.ok(LUMINE_AGENT_INSTRUCTIONS.includes(method));
+    assert.deepEqual(SDK_CLI_METHODS[method].scopes, ["sharedDb:read"]);
+  }
 });
 
 test("workspace agents read the platform rules before anything else they must follow", () => {
