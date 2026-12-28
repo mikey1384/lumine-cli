@@ -7419,7 +7419,7 @@ test("lumine admin english build-candidates and build-import (Grammar Quest Buil
   }
 });
 
-test("lumine admin english check-candidates, check-import and check-broken (Grammar Quest item checks)", () => {
+test("lumine admin english check-candidates, check-import and check-broken (Grammar Quest item checks)", async () => {
   const list = parseAdminOperation(parseArgs(["admin", "english", "check-candidates", "--after", "120", "--limit", "300"]));
   assert.deepEqual([list.method || "GET", list.path], ["GET", "/cli/admin/english/item-checks/candidates?after=120&limit=300"]);
   const first = parseAdminOperation(parseArgs(["admin", "english", "check-candidates"]));
@@ -7433,6 +7433,22 @@ test("lumine admin english check-candidates, check-import and check-broken (Gram
     const imp = parseAdminOperation(parseArgs(["admin", "english", "check-import", file]));
     assert.deepEqual([imp.method, imp.path, imp.body.items.length], ["POST", "/cli/admin/english/item-checks/import", 1]);
     assert.throws(() => parseAdminOperation(parseArgs(["admin", "english", "check-import"])), /check-import/);
+    const explain = parseAdminOperation(parseArgs(["admin", "english", "explain-import", file]));
+    assert.deepEqual([explain.method, explain.path, explain.body.items.length, explain.body.preview, explain.mutates], ["POST", "/cli/admin/english/explanations/import", 1, true, false]);
+    assert.equal(parseAdminOperation(parseArgs(["admin", "english", "explain-import", file, "--confirm"])).body.preview, false);
+    assert.throws(() => parseAdminOperation(parseArgs(["admin", "english", "explain-import"])), /explain-import/);
+    const { printEnglishResult } = await import("../lib/admin.js");
+    const printed = [];
+    const originalLog = console.log;
+    console.log = (...args) => printed.push(args.join(" "));
+    try {
+      const rejected = [{ questionId: 7, why: "the question changed" }];
+      printEnglishResult({ operation: explain, data: { received: 3, preview: true, updated: 2, unchanged: 0, rejected } });
+      printEnglishResult({ operation: explain, data: { received: 3, preview: false, updated: 2, unchanged: 0, rejected } });
+    } finally {
+      console.log = originalLog;
+    }
+    assert.match(printed.join("\n"), /nothing written: 2 would change of 3.*1 rejected.*--confirm to save\n  #7: the question changed\nSaved: 2 changed of 3/);
     const apply = parseAdminOperation(parseArgs(["admin", "english", "check-apply", file]));
     assert.deepEqual([apply.method, apply.path, apply.body.items.length], ["POST", "/cli/admin/english/item-checks/apply", 1]);
     const verify = parseAdminOperation(parseArgs(["admin", "english", "check-verify", file]));
