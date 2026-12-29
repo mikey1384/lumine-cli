@@ -89,3 +89,20 @@ test("a card check is asked on the connection's own request", () => {
   assert.equal(operation.path, "/cli/admin/approvals/675");
   assert.equal(operation.body.decision, "card-check");
 });
+
+test("stopping a Learner from building, with their payment given back", () => {
+  const stop = ["stop-building", "42", "--refund", "--reason", "Worrying app"];
+  const seen = op(...stop);
+  assert.deepEqual([seen.method, seen.path, seen.mutates], ["GET", "/cli/admin/levels/42", false]);
+  const building = { apps: [{ buildId: 9, title: "Trains" }], closed: false, spentCents: 120, plan: { monthlyCents: 2900, paidUntil: 1767225600, ending: false, late: false } };
+  const text = formatLevelsResult({ operation: seen, data: { person: { ...person, level: "learner" }, related: { complete: true, accounts: [] }, building } }).join("\n");
+  assert.match(text, /pays \$29\.00 a month/);
+  assert.match(text, /last payment would go back in full/);
+  assert.match(text, /Nothing changed/);
+  const done = op(...stop, "--confirm");
+  assert.deepEqual([done.path, done.body, done.mutates], ["/cli/admin/levels/42/stop-building", { reason: "Worrying app", refund: true }, true]);
+  assert.match(formatLevelsResult({ operation: done, data: { userId: 42, closed: true, stopped: true, refundedCents: 2900, stillPays: false } }).join("\n"), /\$29\.00 went back/);
+  assert.match(formatLevelsResult({ operation: op("stop-building", "42", "--reason", "x"), data: { person: { ...person, level: "learner" }, building } }).join("\n"), /GO ON PAYING/);
+  assert.throws(() => op("let-build", "42", "--refund", "--reason", "x"), /no --refund/);
+  assert.throws(() => op("stop-building", "42"), /--reason/);
+});
