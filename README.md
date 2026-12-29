@@ -26,6 +26,22 @@ npx @stage5/lumine@latest save --publish
 npx @stage5/lumine@latest launch https://www.twin-kle.com/app/123
 ```
 
+### Connect Claude Code to Team Chat
+
+Use **Copy setup prompt** in the project’s helper menu, or sign in with
+`claude auth login` and run this in a dedicated directory:
+
+```bash
+lumine channel watch 42 --agent-id 7 --claude
+```
+
+Claude handles the same Ask Lumine requests as Codex: it can reply, update the
+saved draft, and publish an unchanged draft when the owner directly asks. It
+needs a Claude subscription and never uses an API key. It runs without tools, so
+it cannot open other files on your computer. It cannot generate images.
+Teammates add `--offered-helper`, which edits drafts and never publishes.
+Press Ctrl+C to disconnect.
+
 ### Connect Codex to Team Chat
 
 Use **Copy setup prompt** in the project’s helper menu. Paste it into your
