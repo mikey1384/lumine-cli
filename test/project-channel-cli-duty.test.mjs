@@ -392,6 +392,8 @@ test("a long request keeps the rules and the newest message, not only the oldest
   assert.ok(huge.startsWith("RULES"));
   assert.ok(huge.includes("[Older messages left out]"));
   assert.ok(huge.endsWith(newest));
+  const emoji = formatTaskPromptForAgent({ buildPrompt: "a" + "😀".repeat(40_000) });
+  assert.doesNotMatch(emoji, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
 });
 
 test("chat context names an open suggestion and marks an old one", () => {

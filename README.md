@@ -37,7 +37,8 @@ lumine channel watch 42 --agent-id 7 --claude
 
 Claude handles the same Ask Lumine requests as Codex: it can reply, update the
 saved draft, and publish an unchanged draft when the owner directly asks. It
-needs a Claude subscription and never uses an API key. It runs without tools, so
+needs a Claude subscription and never uses an API key. On Windows, install
+Claude Code with its own installer, not npm. It runs without tools, so
 it cannot open other files on your computer. It cannot generate images.
 Teammates add `--offered-helper`, which edits drafts and never publishes.
 Press Ctrl+C to disconnect.
