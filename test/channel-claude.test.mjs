@@ -109,6 +109,7 @@ test("each way a run can fail gives its own reason", async t => {
   await assert.rejects(go(report({ result: "You've hit your limit" })), /usage limit/);
   await assert.rejects(go(report({ api_error_status: 401, result: "Expired" })), /signed out/);
   await assert.rejects(go(report({ api_error_status: 500, result: "Oops" })), /Try again in a moment/);
+  await assert.rejects(go(report({ is_error: false, result: "Here is your login screen with a rate limit" })), /Try again in a moment/);
   await assert.rejects(go({ cause: "timeout" }), /ran out of time/);
   await assert.rejects(go({ cause: "too_long" }), /too long/);
   await assert.rejects(go({ cause: "stopped" }), error => error.message === "Stopped." && !error.code);
