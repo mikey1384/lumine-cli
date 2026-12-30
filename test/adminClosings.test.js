@@ -29,10 +29,12 @@ test("what needs Mikey comes first, and a deleted account has no name", () => {
 test("erase looks first, and sends the apps Mikey decided", () => {
   const first = op("erase", "5", "--reason", "Mikey said yes");
   assert.deepEqual([first.method, first.path, first.mutates], ["GET", "/cli/admin/closings/5/look", false]);
-  const data = { userId: 5, safetyHold: true, appsThatGo: [1], appsToDecide: [{ id: 2, title: "Maze", isPublic: true }], erased: [{ table: "users_actions", rows: 3 }], unplanned: [] };
+  const data = { userId: 5, safetyHold: true, appsThatGo: [1], appsToDecide: [{ id: 2, title: "Maze", isPublic: true }], erased: [{ table: "users_actions", rows: 3 }], unplanned: [], files: { photo: ["profile/5/me.jpg"] } };
   const text = formatClosingsResult({ operation: first, data }).join("\n");
   assert.match(text, /3 rows in 1 tables/);
   assert.match(text, /keep or delete: app 2 "Maze" \(public\)/);
+  assert.match(text, /files that would go \(1.*\n {2}profile photos \(1\)\n {4}profile\/5\/me\.jpg/);
+  assert.match(formatClosingsResult({ operation: first, data: { ...data, files: undefined } }).join("\n"), /can't name the stored files yet/);
   assert.match(text, /STOPPED: a safety report/);
   assert.match(text, /can't be undone/);
   assert.equal(op("look", "5").preview, undefined);
