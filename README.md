@@ -263,6 +263,34 @@ Reference folders are marked `readOnly` in `.twinkle/lumine-project.json`.
 Running `lumine save` from a reference folder is blocked; fork the source Build
 first if you want an editable workspace.
 
+## Posting as a member
+
+Run `lumine login --posting` and review the extra permission on Twinkle.
+Ordinary logins cannot post. Run each command first without `--yes` to
+preview the signed-in account, target, text and files. Add `--yes` only
+after approval. All these commands support `--json`.
+
+```bash
+lumine post --title "First flight" --text-file story.md --file flight.mp4 --thumbnail poster.jpg --made-by-me
+lumine post show 123
+lumine post edit 123 --title "First solo flight"
+lumine post change-video 123 --file new.mp4
+lumine comment subject:123 --text-file comment.md --file photo.jpg
+lumine comment comment:456 --text-file reply.md
+lumine comment build:789 --text-file feedback.md
+lumine comment edit 456 --text-file correction.md
+```
+
+Only a title is required for a new post. Use `--made-by-me` only for the
+member's own work. Use a Twinkle subject, comment or Build URL in place
+of a typed target. Text edits change only supplied fields. Writing shows
+as pasted and is excluded from writing rewards and posting missions.
+For videos, supply a poster with `--thumbnail` or let Twinkle make one.
+The CLI streams parts, retries failed parts, and requests cancellation on
+Ctrl-C. As on the website, video location removal is best effort. Check
+private metadata before sharing. If the final reply is lost, check your
+profile or conversation before sending again. Creates are never retried.
+
 ## Maker mission
 
 Run `lumine mission` to see your stage, the steps you passed and what to do next.

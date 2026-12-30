@@ -7,7 +7,9 @@ try {
   // treating an unfinished command with no remaining handles as exit 0.
   await main();
 } catch (error) {
-  if (isAdminJsonInvocation(process.argv.slice(2))) {
+  if (["post", "comment"].includes(process.argv[2]) && process.argv.includes("--json")) {
+    console.log(JSON.stringify({ error: error.message }));
+  } else if (isAdminJsonInvocation(process.argv.slice(2))) {
     console.log(JSON.stringify(formatAdminJsonError(error)));
   } else {
     console.error(`lumine: ${error?.message || error}`);
