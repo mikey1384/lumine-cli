@@ -263,6 +263,22 @@ Reference folders are marked `readOnly` in `.twinkle/lumine-project.json`.
 Running `lumine save` from a reference folder is blocked; fork the source Build
 first if you want an editable workspace.
 
+## Asking Lumine for a member
+
+An agent can ask Lumine in an app's Team Chat and read the answer. It posts
+as the member and Lumine's work uses their AI Energy, so it needs
+`lumine login --posting`. Without `--yes` it only shows what would be sent.
+
+```bash
+lumine channel ask 42 --text "Add this course" --text-file course.txt
+lumine channel ask 42 --text "Add this course" --text-file course.txt --yes
+lumine channel answer 42 981
+```
+
+`ask` waits up to 15 minutes. If Lumine needs longer, it prints the `answer`
+command to read it later. One message holds up to 50,000 characters. For
+anything bigger, or not plain text, `lumine save` it into the project first.
+
 ## Posting as a member
 
 Run `lumine login --posting` and review the extra permission on Twinkle.
