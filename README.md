@@ -209,7 +209,10 @@ them under the post. The CLI reads the Forum only; it does not post.
 Branch contributors can nudge the project owner from their pulled branch with
 `lumine suggest branch [message]` or `lumine suggest thumbnail`. A branch
 suggestion goes to the project's Team Chat when it is on, where the whole team
-can read the note, and otherwise to the owner. The thumbnail
+can read the note, and otherwise to the owner. If the branch changes something
+the creator made, the command lists it first and asks: the creator picks which
+version to keep. Without a terminal it stops, and `--agree <key>` sends it once
+the branch owner has said yes. The thumbnail
 command offers the thumbnail currently saved on that branch. Project owners can
 run `lumine suggestions <build-url-or-id>` to see their open suggestion inbox.
 The inbox prints canonical follow-up commands for merging or replacing Main and

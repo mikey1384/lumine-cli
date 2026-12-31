@@ -88,6 +88,28 @@ test("branch authors send both server-issued nudges from the CLI", async (t) => 
   );
 });
 
+test("a branch that changes the creator's work is listed, and only an agreed list is sent", async (t) => {
+  const fixture = await createFixtureServer(t, {
+    build: { id: 901, title: "Edit branch", contributionRootBuildId: 884, contributionBranchNumber: 4, contributionStatus: "draft", canWrite: true, canPublish: false },
+    creatorCheck: {
+      status: "ready",
+      checkKey: "k1",
+      changes: [
+        { what: "Speedrun leaderboard", yours: "counts records", theirs: "counts crowns", isPoint: false },
+        { what: "Profile page", yours: "none", theirs: "a new page", isPoint: true },
+      ],
+    },
+  });
+  const args = ["suggest", "branch", "Profile page", "--target", "901", ...fixture.cliArgs];
+  const asked = await runCli(args);
+  assert.equal(asked.code, 0, asked.stderr);
+  assert.match(asked.stdout, /Speedrun leaderboard\n\s+yours: counts crowns\n\s+theirs: counts records/);
+  assert.doesNotMatch(asked.stdout, /a new page|Sent branch/);
+  assert.match(asked.stdout, /Not sent\..*--agree k1/);
+  const sent = await runCli([...args, "--agree", "k1"]);
+  assert.match(sent.stdout, /Sent branch #901/, sent.stderr);
+});
+
 test("owners list and act on exact open suggestions", async (t) => {
   const suggestedThumbnailUrl = "https://images.example/frozen.png";
   const fixture = await createFixtureServer(t, {
@@ -108,6 +130,7 @@ test("owners list and act on exact open suggestions", async (t) => {
         contributorUsername: "Cloudstar",
         note: "Ready for review",
         diffSummary: { total: 2 },
+        creatorChanges: { items: [{ what: "Speedrun board", yours: "counts records", theirs: "counts crowns" }], isComplete: true },
         createdAt: 100,
       },
       {
@@ -127,6 +150,7 @@ test("owners list and act on exact open suggestions", async (t) => {
   const listResult = await runCli(["suggestions", "884", ...fixture.cliArgs]);
   assert.equal(listResult.code, 0, listResult.stderr);
   assert.match(listResult.stdout, /\[#44\] Cloudstar submitted branch 4/);
+  assert.match(listResult.stdout, /also changes your Speedrun board\n\s+yours: counts records\n\s+theirs: counts crowns/);
   assert.match(
     listResult.stdout,
     /lumine suggestions replace-main 44 --build 884/,
@@ -234,6 +258,7 @@ test("teammates suggest a name and owners adopt it by suggestion id", async (t) 
   assert.match(list.stdout, /\[#46\] Cloudstar suggested a new name/);
   assert.match(list.stdout, /"Groove Lab" → "Beat Buddies"/);
   assert.match(list.stdout, /lumine suggestions adopt-title 46 --build 884/);
+  assert.doesNotMatch(list.stdout, /also changes your/);
   const adopted = await runCli([
     "suggestions", "adopt-title", "46", "--build", "884", "--yes", ...owner.cliArgs,
   ]);
@@ -332,7 +357,7 @@ test("owners decline branch, thumbnail and name suggestions from the CLI", async
   assert.match(missing.stderr, /Open suggestion #99 was not found/);
 });
 
-async function createFixtureServer(t, { build, suggestions = [] }) {
+async function createFixtureServer(t, { build, suggestions = [], creatorCheck = null }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lumine-suggestions-"));
   const authFile = path.join(tmpDir, "auth.json");
   const requests = [];
@@ -380,6 +405,17 @@ async function createFixtureServer(t, { build, suggestions = [] }) {
       return;
     }
     if (req.method === "POST" && req.url.endsWith("/notify-owner")) {
+      if (creatorCheck && body?.agreedCheckKey !== creatorCheck.checkKey) {
+        res.statusCode = 409;
+        res.end(
+          JSON.stringify({
+            error: "Look at the list, then send again.",
+            code: "build_contribution_creator_changes",
+            check: creatorCheck,
+          }),
+        );
+        return;
+      }
       res.end(
         JSON.stringify({
           message: { id: 51 },
