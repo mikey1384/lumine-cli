@@ -18,6 +18,7 @@ else {
   process.stdin.on("data", c => input += c).on("end", () => {
     if (input.includes("Decide whether to show something")) return answer(${JSON.stringify(show)});
     const view = JSON.parse(input.split("\\n").at(-1));
+    if (view.proposal) return answer({ verdict:"accept", finding:"" });
     if (!view.excerpts?.length) return answer({ action: "inspect", reply: "", searches: ["Old"], reads: [], edits: [] });
     answer({ action: "edit", reply: "Changed the title.", reads: [], searches: [], edits: [{ path: "index.html", before: "Old", after: "Hello" }] });
   });

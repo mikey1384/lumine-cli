@@ -50,6 +50,7 @@ test("corrected proposal retains trusted diagnostics after inspection and never 
       stopped: () => false, trace: () => {},
       execute: async ({ input }) => {
         const view = JSON.parse(input.split("\n").at(-1));
+        if (view.proposal) return JSON.stringify({ verdict: "accept", finding: "" });
         if (writes.length) {
           assert.doesNotMatch(input, /NEVER FORWARD/);
           assert.deepEqual(view.validation.previousEdits, [{ path: name, before: "before", after: "first", truncated: false }]);

@@ -72,7 +72,7 @@ test("automatic watcher reports verified Studio files and handles mismatched res
       let input = "";
       for await (const chunk of process.stdin) input += chunk;
       const view = JSON.parse(input.split("\\n").at(-1));
-      console.log(JSON.stringify(view.excerpts.length ?
+      console.log(JSON.stringify(view.proposal ? { verdict:"accept", finding:"" } : view.excerpts.length ?
         {action:"edit", edits:[{path:"index.html", before:"Lemon", after:"Mango"}], reply:"private answer"} :
         {action:"inspect", reads:[{path:"index.html",start:0}], edits:[]}));
     }

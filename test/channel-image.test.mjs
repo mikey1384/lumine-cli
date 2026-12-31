@@ -256,9 +256,10 @@ else if (args[0] === "app-server") {
   let input="";
   process.stdin.on("data", c=>input+=c).on("end", ()=>{
     const view=JSON.parse(input.split("\\n").at(-1));
+    if (view.proposal) return send({ verdict:"accept", finding:"" });
     if (!view.files) return send(${JSON.stringify(decision)});
     assert.equal(view.image,"${url}");
-    if (scenario === "stall") return send({action:view.remainingReads ? "inspect":"blocked",reads:[],edits:[]});
+    if (scenario === "stall") return send({action:"inspect",reads:[],edits:[]});
     if (!view.excerpts.length) return send({action:"inspect",searches:["old.png"],reads:[],edits:[]});
     send({action:"edit",reply:"Replaced the old box.",edits:[{path:"index.html",before:"old.png",after:view.feedback ? view.image : "wrong.png"}]});
   });

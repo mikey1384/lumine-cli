@@ -161,10 +161,10 @@ test("repeated reads converge to a decision with exact evidence and a separate r
     execute: async ({ args, input }) => {
       const view = JSON.parse(input.split("\n").at(-1));
       const schema = JSON.parse(await fs.readFile(args.at(-2), "utf8"));
+      if (view.proposal) return JSON.stringify({ verdict: "accept", finding: "" });
       if (++calls <= 4) return JSON.stringify(read);
       assert.equal(view.excerpts.length, 1);
       assert.deepEqual(view.inspections.map(item => item.newCharacters), [30, 0, 0]);
-      assert.equal(view.remainingReads, 0);
       assert.ok(!schema.properties.action.enum.includes("inspect"));
       assert.ok(!schema.properties.action.enum.includes("publish"));
       return JSON.stringify({ action: "edit", reply: "Changed button", edits: [
@@ -177,26 +177,56 @@ test("repeated reads converge to a decision with exact evidence and a separate r
   assert.deepEqual(saved, ["first button and third button"]);
 });
 
-test("fresh searches hydrate exact matching evidence and unique reads still reserve a final answer", async t => {
+test("productive inspection crosses the old time and round limits and renews before long turns", async t => {
   const cwd = await fs.mkdtemp(".runner-inspect-");
   t.after(() => fs.rm(cwd, { recursive: true, force: true }));
   const files = new Map(Array.from({ length: 20 }, (_, i) => ["/" + i + ".js", "text" + i]));
-  let calls = 0;
+  let now = 0, renewed = 0, calls = 0;
+  t.mock.method(Date, "now", () => now);
   const result = await plan({
     cwd, files, task, stopped: () => false, trace: () => {},
-    execute: async ({ args, input }) => {
-      calls++;
+    progress: async () => { renewed = now; },
+    execute: async ({ input, timeout }) => {
+      assert.ok(now - renewed + timeout < 15 * 60_000);
+      now += 120_000;
       const view = JSON.parse(input.split("\n").at(-1));
-      if (calls === 1) return JSON.stringify({ action: "inspect", searches: ["text19"], reads: [] });
+      if (++calls === 1) return JSON.stringify({ action: "inspect", searches: ["text19"], reads: [] });
       assert.ok(view.excerpts.some(e => e.path === "/19.js" && e.text === "text19"));
-      if (view.remainingReads) return JSON.stringify({ action: "inspect", reads: [{ path: calls + ".js", start: 0 }] });
-      const schema = JSON.parse(await fs.readFile(args.at(-2), "utf8"));
-      assert.ok(!schema.properties.action.enum.includes("inspect"));
+      if (calls <= 15) return JSON.stringify({ action: "inspect", reads: [{ path: calls + ".js", start: 0 }] });
       return JSON.stringify({ action: "reply", edits: [], reply: "Found the relevant files." });
     },
   });
   assert.equal(result.action, "reply");
-  assert.equal(calls, 10);
+  assert.equal(calls, 16);
+});
+
+test("review prevents a symptom patch, permits further inspection and checks the replacement before saving", async t => {
+  const cwd = await fs.mkdtemp(".runner-inspect-");
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  const files = new Map([["/draw.js", "draw(all)"], ["/update.js", "queue.push(frame)"]]);
+  const read = path => ({ action: "inspect", reads: [{ path, start: 0 }] });
+  const edit = (path, after) => ({ action: "edit", edits: [{ path, before: files.get(path), after }], reply: "Changed it." });
+  const saved = [];
+  let calls = 0;
+  await plan({ cwd, files, task, stopped: () => false, trace: () => {},
+    saveDraft: async draft => saved.push([...draft.values()]),
+    execute: async ({ input, schemaFile }) => {
+      const view = JSON.parse(input.split("\n").at(-1));
+      const schema = JSON.parse(await fs.readFile(schemaFile, "utf8"));
+      assert.equal(Boolean(schema.properties.verdict), Boolean(view.proposal));
+      assert.equal(saved.length, 0);
+      switch (++calls) {
+        case 1: return JSON.stringify(read("/draw.js"));
+        case 2: return JSON.stringify(edit("/draw.js", "draw(fewer)"));
+        case 3: return JSON.stringify({ verdict: "revise", finding: "Check the queue." });
+        case 4: assert.equal(view.review.finding, "Check the queue."); return JSON.stringify(read("/update.js"));
+        case 5: return JSON.stringify(edit("/update.js", "queue[0]=frame"));
+        case 6: assert.equal(view.proposal[0].path, "/update.js"); return JSON.stringify({ verdict: "accept", finding: "Looks good." });
+        default: assert.fail();
+      }
+    },
+  });
+  assert.deepEqual(saved, [["draw(all)", "queue[0]=frame"]]);
 });
 
 test("stalled feature previews keep the playable fallback and cannot edit", async t => {
@@ -261,4 +291,73 @@ test("branch-scoped tasks never qualify for directOwnerRequest publish/owner too
     }),
     null,
   );
+});
+
+test("lost lease or cancellation during review prevents the write", async t => {
+  const cwd = await fs.mkdtemp(".runner-inspect-");
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  for (const mode of ["lease", "cancel", "invalid", "unresolved"]) {
+    let stopped = false, calls = 0, reviews = 0;
+    const files = new Map([["/app.js", "old"]]);
+    await assert.rejects(plan({
+      cwd, files, task, stopped: () => stopped, trace: () => {},
+      saveDraft: assert.fail,
+      progress: async status => {
+        if (mode === "lease" && status.includes("reviewing")) throw new Error("Lost lease");
+      },
+      execute: async ({ input }) => {
+        const view = JSON.parse(input.split("\n").at(-1));
+        if (++calls === 1) return JSON.stringify({ action: "inspect", reads: [{ path: "/app.js", start: 0 }] });
+        if (view.proposal) {
+          reviews++;
+          if (mode === "cancel") stopped = true;
+          if (mode === "invalid") return JSON.stringify({ action: "publish" });
+          if (mode === "unresolved") return JSON.stringify({ verdict: "revise", finding: "Still incorrect." });
+          return JSON.stringify({ verdict: "accept", finding: "" });
+        }
+        return JSON.stringify({ action: "edit", reply: "Changed.", edits: [{ path: "/app.js", before: "old", after: "new" + calls }] });
+      },
+    }), { lease: /Lost lease/, cancel: /Stopped/, invalid: /Invalid edit review/, unresolved: /Could not resolve review/ }[mode]);
+    assert.equal(reviews, mode === "lease" ? 0 : mode === "unresolved" ? 3 : 1);
+  }
+});
+
+test("sliding a read window by a few bytes cannot renew a task indefinitely", async t => {
+  const cwd = await fs.mkdtemp(".runner-inspect-");
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  let n = 0;
+  const result = await plan({
+    cwd, files: new Map([["/big.js", "a".repeat(200000)]]), task,
+    trace: () => {}, stopped: () => false, saveDraft: assert.fail,
+    execute: async ({ schemaFile }) => {
+      const schema = JSON.parse(await fs.readFile(schemaFile, "utf8"));
+      if (!schema.properties.action.enum.includes("inspect")) return JSON.stringify({ action: "reply", reply: "Need one more observation.", edits: [] });
+      assert.ok(++n <= 3);
+      return JSON.stringify({ action: "inspect", reads: [{ path: "/big.js", start: n * 50 }] });
+    },
+  });
+  assert.equal(result.action, "reply");
+  assert.equal(n, 3);
+});
+
+test("a repaired edit can return an evidence question after review without saving", async t => {
+  const cwd = await fs.mkdtemp(".runner-inspect-");
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  const edit = before => ({ action: "edit", reply: "Updated.", edits: [{ path: "/app.js", before, after: "new" }] });
+  const steps = [
+    { action: "inspect", reads: [{ path: "/app.js", start: 0 }] },
+    edit("missing"), edit("original"),
+    { verdict: "revise", finding: "Check whether the game resets." },
+    { action: "reply", edits: [], reply: "Does returning reset the game?" },
+  ];
+  const result = await plan({
+    cwd, files: new Map([["/app.js", "original"]]), task,
+    trace: () => {}, stopped: () => false, saveDraft: assert.fail,
+    execute: async ({ input }) => {
+      const view = JSON.parse(input.split("\n").at(-1));
+      if (view.proposal || view.review) assert.equal(view.feedback, null);
+      return JSON.stringify(steps.shift());
+    },
+  });
+  assert.equal(result.reply, "Does returning reset the game?");
 });
