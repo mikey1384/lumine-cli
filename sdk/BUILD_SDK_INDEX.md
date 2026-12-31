@@ -774,7 +774,7 @@ const result = await Twinkle.ai.chat({ message, history: chatHistory, systemProm
   - Call generateImage directly from an explicit viewer action such as a button click. Calls from page load, timers, background work, or programmatic retries are rejected.
   - Twinkle shows a host-owned confirmation for every generation. One approval authorizes exactly one request.
   - Only one image generation may be active at a time. Do not queue or automatically retry cancellation, ai_image_generation_in_progress, USER_ACTIVATION_REQUIRED, or 429 errors.
-  - Images default to Gemini (Nano Banana 3). Selecting a GPT image model uses OpenAI. Default quality is high.
+  - Images default to OpenAI's GPT Image 2.6 (Flare for new images, Sunburst for edits). engine: 'gemini' or a Nano Banana model uses Nano Banana 3, and a picture Gemini made is continued by Gemini. Default quality is high.
   - The SDK timeout defaults to 390000ms for image generation because high-quality image runs can exceed normal request timing.
   - Pass onStatus to receive real-time stages from the backend: prompt_ready, in_progress, generating, partial_image, completed, and error.
   - Pass requestId when you need to correlate browser logs, backend logs, and iframe status events for one generation.
