@@ -1372,6 +1372,7 @@ lumine admin reflection-memory save --file <updates.json> --confirm
 Mikey only, any time, no daily run. Hagwon students use everything free while enrolled.
 
 ```bash
+lumine admin korean-posts prepare [--days <1-30>] [--confirm]
 lumine admin hagwon [status] [--json]
 lumine admin hagwon students [--branch <name>]
 lumine admin hagwon enroll <username|userId> --branch <name>

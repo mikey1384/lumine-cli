@@ -73,3 +73,11 @@ test("a yes is for now unless the branch gave it, and can be taken back", () => 
   assert.match(say("hagwon.students.left", { wasEnrolled: true, notOurs: true, returned: true }), /not that branch's student.*Learner again/);
   assert.match(say("hagwon.students.list", { students: [], toCheck: [{ username: "kid9", userId: 9, branch: "Mapo", enrolledAt: 1798090000 }] }), /1 in on Mikey's yes[\s\S]*kid9 \(#9\) · Mapo/);
 });
+
+test("hagwon status says what staff did with our emails, and nothing when the server can't say", () => {
+  const show = (data) => hagwonResultLines({ operation: { name: "hagwon.status" }, data });
+  assert.deepEqual(show({ branches: [] }), []);
+  const person = { username: "kim", branch: "Mokdong", waiting: 4, emails: 2, opened: 1, lastOpenedAt: 1798761600, yes: 3, no: 0, lastAnswerAt: null, parentAsks: 1, openedFromAsk: 0, answeredFromAsk: 0, tooLate: 0, saidNotMe: 0 };
+  const [, line] = show({ branches: [], staff: [person] });
+  assert.match(line, /kim \(Mokdong\) · 4 waiting · emailed 2 · opened 1 \(last .+\) · yes 3 · no 0 · parents asked 1, opened 0, answered 0$/);
+});
