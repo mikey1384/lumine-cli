@@ -2157,10 +2157,10 @@ if (launch?.target?.kind === 'social') {
 
 ### Twinkle.users
 - async getUser(userId) | scopes: user:read
-  - Returns: { id, username, profilePicUrl, realName } | null
-  - Read one Twinkle member's public profile (username, profile picture, real name) by user ID.
+  - Returns: { id, username, profilePicUrl } | null
+  - Read one Twinkle member's public profile (username, profile picture) by user ID.
 - async getUsers({ search, userIds, cursor, limit } = {}) | scopes: users:read
-  - Returns: { users: [{ id, username, profilePicUrl, realName }], cursor? }
+  - Returns: { users: [{ id, username, profilePicUrl }], cursor? }
   - Prefer explicit userIds when possible.
   - Search is prefix-based and requires at least 2 characters.
   - Use search sparingly and with small limits.
